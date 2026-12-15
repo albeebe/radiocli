@@ -724,8 +724,8 @@ prefix and deleted by the test that made it. See `scratch_test.go`.
 
 ### Slow tests run last
 
-A test that types a name into the scanner spells it one character at a time,
-which is ten seconds or more per entry. Those files are named `z_<name>_test.go`
+A test that edits the scanner's memory walks its menus and waits for it to save,
+which takes seconds at every step. Those files are named `z_<name>_test.go`
 so Go's file-order sorting runs them at the end, and each one says at the top
 that its name is load-bearing.
 

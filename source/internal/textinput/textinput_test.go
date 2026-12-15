@@ -14,11 +14,16 @@ import (
 	"github.com/albeebe/radiocli/internal/device"
 )
 
-// stubConn is a fake device.Conn that answers the two exchanges this package
-// makes: reading the menu with MSI, and pressing a key with KEY. A test
-// supplies either behaviour as a function; an absent one answers emptily,
-// which the scanner treats as success.
+// stubConn is a fake device.Conn that answers the exchanges this package makes:
+// reading the menu with MSI, setting the whole value with MSV, and pressing a
+// key with KEY. A test supplies either behaviour as a function; an absent one
+// answers emptily, which the scanner treats as success.
+//
+// Setting the whole value is refused unless takesValue says otherwise, because
+// most of these tests are about what happens when it is.
 type stubConn struct {
+	takesValue bool
+
 	exec    func(command string) (string, error)
 	execXML func(command string) (string, error)
 }
@@ -26,8 +31,12 @@ type stubConn struct {
 // Info describes the fake scanner, which nothing here inspects.
 func (c *stubConn) Info() device.Info { return device.Info{} }
 
-// Execute answers a key press with whatever the test supplied.
+// Execute answers a key press, or a value when this screen takes one, with
+// whatever the test supplied.
 func (c *stubConn) Execute(ctx context.Context, command string) (string, error) {
+	if strings.HasPrefix(command, "MSV,") && !c.takesValue {
+		return "", device.ErrRejected
+	}
 	if c.exec == nil {
 		return "", nil
 	}
@@ -50,9 +59,11 @@ func (c *stubConn) Close() error { return nil }
 
 // TestSet tests the Set function with 100% coverage.
 //
-// Coverage: 100% (10 test cases covering all branches)
+// Coverage: 100% (13 test cases covering all branches)
 //
 // Test cases:
+//   - OneCommand: the whole value is set at once, and nothing is pressed
+//   - OneCommandFails: a failure that is not a refusal is not typed over
 //   - MenuInfoError: a screen that cannot be read is reported
 //   - NotTextEntry: being on the wrong kind of screen is refused
 //   - CheckError: a value the screen cannot hold is refused before pressing
@@ -70,6 +81,52 @@ func TestSet(t *testing.T) {
 		return fmt.Sprintf(`<MenuInfo Name="Name" MenuType="%s" Value="%s"><MenuInput MaxLength="%d" EnableKeys="%s"/></MenuInfo>`,
 			menuType, value, maxLength, enableKeys)
 	}
+
+	// Verify that a screen that takes the value in one command is left at that
+	t.Run("OneCommand", func(t *testing.T) {
+		var sent []string
+		conn := &stubConn{
+			takesValue: true,
+			execXML: func(command string) (string, error) {
+				return menuDoc("TypeInput", "ABC", "ABC ", 8), nil
+			},
+			exec: func(command string) (string, error) {
+				sent = append(sent, command)
+				return "", nil
+			},
+		}
+
+		if err := Set(context.Background(), device.New(conn), "CAB"); err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		if len(sent) != 1 || sent[0] != "MSV,,CAB" {
+			t.Errorf("expected the value alone to be sent, got %v", sent)
+		}
+	})
+
+	// Verify that a scanner that went quiet is not typed at. It may have taken
+	// the value and moved on, and the presses would land on another screen.
+	t.Run("OneCommandFails", func(t *testing.T) {
+		var sent []string
+		conn := &stubConn{
+			takesValue: true,
+			execXML: func(command string) (string, error) {
+				return menuDoc("TypeInput", "ABC", "ABC ", 8), nil
+			},
+			exec: func(command string) (string, error) {
+				sent = append(sent, command)
+				return "", context.DeadlineExceeded
+			},
+		}
+
+		err := Set(context.Background(), device.New(conn), "CAB")
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("expected the timeout to be passed on, got: %v", err)
+		}
+		if len(sent) != 1 {
+			t.Errorf("expected nothing to follow the value, got %v", sent)
+		}
+	})
 
 	// Verify that a screen that cannot be read is reported
 	t.Run("MenuInfoError", func(t *testing.T) {

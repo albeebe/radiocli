@@ -992,10 +992,8 @@ func Test_setText(t *testing.T) {
 		if err := setText(context.Background(), device.New(s), entryName, "123"); err != nil {
 			t.Fatalf("setText: %v", err)
 		}
-		for _, key := range []string{"KEY,1,P", "KEY,2,P", "KEY,3,P"} {
-			if !strings.Contains(strings.Join(s.pressed, " "), key) {
-				t.Errorf("the scanner was sent %v, wanted %q typed", s.pressed, key)
-			}
+		if s.values[entryName] != "123" {
+			t.Errorf("the scanner holds %q, wanted %q", s.values[entryName], "123")
 		}
 	})
 

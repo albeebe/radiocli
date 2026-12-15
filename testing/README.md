@@ -300,9 +300,9 @@ is, so **the slow tests are in files beginning with `z_` and run last**, and the
 command's own tests are in files beginning with `a_` and run first, so they draw
 at the top of the tree where they belong.
 
-Slow means typing. Creating or renaming anything spells the name into the
-scanner one character at a time, which is ten seconds or more per entry, and
-those tests together are most of a run. Everything quick answers first:
+Slow means editing. Creating, renaming or deleting anything walks the scanner's
+menus and waits for it to save, several times per test, and those tests together
+are most of a run. Everything quick answers first:
 
 ```
 TestBacklight ... TestVolumeSet          the quick ones, a minute or two

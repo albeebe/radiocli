@@ -566,9 +566,9 @@ func setText(ctx context.Context, client *device.Scanner, entry, value string) e
 // digit after the point. So the whole numbers are typed, then the point, then
 // the fraction, and any positions not typed keep whatever was under them.
 //
-// This is why textinput cannot be used here. That refuses a screen which
-// already holds a value, on the grounds that there is no way to clear one, and
-// these screens always hold one.
+// textinput could do this now that it sets a value in one command, which
+// replaces whatever a screen holds. It could not when this was written, because
+// the only way in was the keypad and there is no key that clears a value.
 //
 // Parameters:
 //   - ctx: context for cancellation and timeouts

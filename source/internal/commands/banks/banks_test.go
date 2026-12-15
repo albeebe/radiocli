@@ -592,6 +592,11 @@ func (s *bankScanner) answer(command string) (string, error) {
 		s.pressed = append(s.pressed, command)
 		s.press(command)
 
+	case strings.HasPrefix(command, "MSV,,"):
+		// Setting a value stores it and leaves the screen it was typed on.
+		s.values[s.current()] = strings.TrimPrefix(command, "MSV,,")
+		s.open, s.cursor = s.open[:len(s.open)-1], 0
+
 	case strings.HasPrefix(command, "MNU,"):
 		s.open, s.cursor, s.step, s.left = nil, 0, 0, false
 	}

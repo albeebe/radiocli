@@ -5,7 +5,7 @@
 package suite
 
 // This file runs late on purpose. Go runs tests in the order their files sort,
-// and everything in here types names into the scanner one character at a time,
+// and everything in here edits the scanner through its menus,
 // which is the slowest thing the suite does. Named to sort after the quick
 // tests so a run reports most of its answers early. See harness_test.go.
 
@@ -323,8 +323,7 @@ func TestChannelsDelete_SimilarNames(t *testing.T) {
 // The protocol caps a list reply at roughly a kilobyte, and a CFREQ row runs to
 // something over a hundred bytes, so somewhere around seven of these come back
 // in one reply and the rest do not. Twelve is comfortably past that on the
-// firmware this was measured against, without paying for forty channels typed
-// one character at a time.
+// firmware this was measured against, without paying for forty creates.
 const longDepartmentChannels = 12
 
 // TestChannels_LongDepartment checks that a department with more channels than
@@ -348,8 +347,7 @@ const longDepartmentChannels = 12
 // which has to hold whether or not the reply was cut short.
 //
 // It builds its own list because it deletes nothing and changes a lot, and it
-// is slow: twelve creates, each typing a name into the scanner one character at
-// a time.
+// is slow: twelve creates, each walking the menus.
 func TestChannels_LongDepartment(t *testing.T) {
 	needWrites(t)
 

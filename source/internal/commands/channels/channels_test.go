@@ -104,6 +104,9 @@ func (r *radio) reply(command string) (string, error) {
 		return r.docs[command], nil
 	case strings.HasPrefix(command, "MNU,"):
 		r.rows, r.cursor, r.stack, r.input = r.top, 0, nil, false
+	case strings.HasPrefix(command, "MSV,,") && r.input:
+		// Setting a value accepts it, which leaves the screen as enter does.
+		r.enter()
 	case strings.HasPrefix(command, "KEY,") && strings.HasSuffix(command, ",P"):
 		r.press(strings.TrimSuffix(strings.TrimPrefix(command, "KEY,"), ",P"))
 	}
