@@ -36,8 +36,8 @@ func TestCloseMenu(t *testing.T) {
 		if err := New(c).CloseMenu(context.Background()); err != nil {
 			t.Fatalf("closing the menu: %v", err)
 		}
-		if c.last() != "MSB,RETURN_PREVOUS_MODE" {
-			t.Errorf("sent %q, want MSB,RETURN_PREVOUS_MODE", c.last())
+		if c.last() != "MSB,,RETURN_PREVOUS_MODE" {
+			t.Errorf("sent %q, want MSB,,RETURN_PREVOUS_MODE", c.last())
 		}
 	})
 
@@ -131,8 +131,8 @@ func TestMenuBack(t *testing.T) {
 		if err := New(c).MenuBack(context.Background()); err != nil {
 			t.Fatalf("going back: %v", err)
 		}
-		if c.last() != "MSB," {
-			t.Errorf("sent %q, want MSB,", c.last())
+		if c.last() != "MSB,," {
+			t.Errorf("sent %q, want MSB,,", c.last())
 		}
 	})
 
@@ -484,13 +484,48 @@ func TestTuned(t *testing.T) {
 	})
 }
 
+// TestDiscovering tests the Discovering method with 100% coverage.
+//
+// Coverage: 100% (2 test cases covering the only path)
+//
+// Test cases:
+//   - Running: a reading taken during a run is recognised, and its details read
+//   - Scanning: an ordinary scan is not taken for one
+func TestDiscovering(t *testing.T) {
+	// Verify a reading captured from an SDS150 in the middle of a run.
+	t.Run("Running", func(t *testing.T) {
+		c := &stubConn{execXML: func(string) (string, error) {
+			return `<ScannerInfo Mode="Scan Mode" V_Screen="discovery_conventional">` +
+				`<ConventionalDiscovery Lower=" 150.000000MHz" Upper=" 160.000000MHz" Mod="FM" Step="Auto" ` +
+				`Freq=" 154.355000MHz" IFX="Off" SAD="CTCSS 136.5Hz" RecSlot="" PastTime="00:00:59  0day(s)" ` +
+				`HitCount="Hits:5" TGID="" U_Id=""/></ScannerInfo>`, nil
+		}}
+		info, err := New(c).ScannerInfo(context.Background())
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		want := Discovery{Frequency: " 154.355000MHz", Tone: "CTCSS 136.5Hz", Hits: "Hits:5"}
+		if !info.Discovering() || info.Discovery != want {
+			t.Errorf("expected a run with %+v, got %v with %+v", want, info.Discovering(), info.Discovery)
+		}
+	})
+
+	// Verify an ordinary scan is not one.
+	t.Run("Scanning", func(t *testing.T) {
+		if (ScannerInfo{Mode: "Scan Mode", Screen: "conventional_scan"}).Discovering() {
+			t.Error("an ordinary scan reports itself discovering")
+		}
+	})
+}
+
 // TestScanning tests the Scanning method with 100% coverage.
 //
-// Coverage: 100% (2 test cases covering all branches)
+// Coverage: 100% (3 test cases covering all branches)
 //
 // Test cases:
 //   - Scanning: both names for working the favorites lists count
 //   - Otherwise: every other mode does not, weather included
+//   - Discovery: a discovery sweep does not, though it reports a scan's mode
 func TestScanning(t *testing.T) {
 	// Verify that both names for the same activity count.
 	t.Run("Scanning", func(t *testing.T) {
@@ -509,14 +544,24 @@ func TestScanning(t *testing.T) {
 			}
 		}
 	})
+
+	// Verify that discovery does not count, though it reports a scan's mode.
+	t.Run("Discovery", func(t *testing.T) {
+		for _, screen := range []string{"discovery_conventional", "discovery_trunk"} {
+			if (ScannerInfo{Mode: "Scan Mode", Screen: screen}).Scanning() {
+				t.Errorf("the %s screen reports itself scanning", screen)
+			}
+		}
+	})
 }
 
 // TestSetMenuValue tests the SetMenuValue method with 100% coverage.
 //
-// Coverage: 100% (2 test cases covering all branches)
+// Coverage: 100% (3 test cases covering all branches)
 //
 // Test cases:
 //   - Success: the value is written to the selected item
+//   - Comma: a comma in the value goes out as a tab
 //   - Error: a refusal is reported
 func TestSetMenuValue(t *testing.T) {
 	// Verify that the value goes out after the command.
@@ -525,8 +570,19 @@ func TestSetMenuValue(t *testing.T) {
 		if err := New(c).SetMenuValue(context.Background(), "On"); err != nil {
 			t.Fatalf("setting the value: %v", err)
 		}
-		if c.last() != "MSV,On" {
-			t.Errorf("sent %q, want MSV,On", c.last())
+		if c.last() != "MSV,,On" {
+			t.Errorf("sent %q, want MSV,,On", c.last())
+		}
+	})
+
+	// Verify that a comma is not left to be read as another field.
+	t.Run("Comma", func(t *testing.T) {
+		c := &stubConn{}
+		if err := New(c).SetMenuValue(context.Background(), "Fire, EMS"); err != nil {
+			t.Fatalf("setting the value: %v", err)
+		}
+		if c.last() != "MSV,,Fire\t EMS" {
+			t.Errorf("sent %q, want the comma as a tab", c.last())
 		}
 	})
 

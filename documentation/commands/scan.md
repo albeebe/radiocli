@@ -11,9 +11,8 @@ a menu, holding a single frequency, holding a single channel, sweeping a range
 of its own in a custom search, or sitting on a weather channel. Getting back
 from any of them is not one reliable command.
 
-The protocol's own way out of the menus is refused on several screens, including
-the text entry screens and the favorites list menu. The key that always works is
-the AVOID key, but outside the menus that same key avoids the current channel,
+The scanner has a command for leaving the menus and a key that does the same, the
+AVOID key, but outside the menus that same key avoids the current channel,
 so a command that pressed it hopefully would change something nobody asked for.
 Holding a frequency is not a menu at all, and needs a different key again.
 Holding a channel is neither, and is released by a different means again. A
@@ -92,6 +91,15 @@ Returning a scanner left sweeping a custom search by
 $ radiocli scan
 The scanner is already out of the menus.
 The scanner has left Custom Search and is scanning again.
+```
+
+Returning a scanner left running a discovery session, as one started from its own
+menus is:
+
+```
+$ radiocli scan
+The scanner is already out of the menus.
+The scanner has left discovery and is scanning again.
 ```
 
 Returning a scanner left on the weather channels by [`weather`](weather.md):
@@ -204,7 +212,9 @@ sweeps a list of its own and stays until told otherwise, and `scan` tells them
 otherwise the same way, with the protocol's jump to scanning mode.
 
 The check is a positive one: the scanner is scanning when it reports `Scan
-Mode` or `Trunk Scan`, and anything else non-empty is a mode to leave. Naming
+Mode` or `Trunk Scan`, and anything else non-empty is a mode to leave. The
+exception is a discovery session, which reports `Scan Mode` while sweeping a
+range of its own, and is told apart by its screen. Naming
 the modes to leave instead would mean a firmware that adds one silently stops
 being handled.
 

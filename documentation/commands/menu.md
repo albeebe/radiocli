@@ -11,9 +11,8 @@ at all. That is a read and changes nothing.
 
 The subcommands do change things. `menu open` puts the scanner into a named
 menu, which stops it scanning. `menu back` climbs one level, `menu close`
-leaves the menus and returns to scanning, and `menu set` writes a value into
-the item the scanner is on, which is how a name or number is entered without a
-key press per character. Each write reports the menu it landed on afterwards,
+leaves the menus and returns to scanning, and `menu set` answers the screen the
+scanner is on, by entering text or choosing an entry. Each write reports the menu it landed on afterwards,
 so a step that went somewhere unexpected is visible without a second command.
 
 Menus and [`key`](key.md) are two halves of the same job. This command names
@@ -98,10 +97,21 @@ index means trying them.
 
 ### `<value>`
 
-The value to write into the menu item the scanner is currently on. What counts
-as valid depends entirely on the item, and the scanner refuses anything it will
-not take. Check with a bare `menu` first that the scanner is on the item you
-mean, because this writes to wherever it actually is rather than to wherever
+The answer to the screen the scanner is currently on. Setting it also accepts it.
+
+On a screen that takes text or a number, the value is entered as given. On a
+menu, it chooses an entry, by index or by name, as turning to the entry and
+pressing enter would. A bare number is always an index, even when an entry is
+named with one. A name has to match the whole of an entry in the listing, in any
+case. An entry the listing leaves out can be chosen only by index.
+
+```
+radiocli menu open settings
+radiocli menu set "Adjust Key Beep"
+```
+
+Check with a bare `menu` first that the scanner is on the screen you mean,
+because this writes to wherever it actually is rather than to wherever
 you believed it was.
 
 ## Examples
@@ -189,20 +199,13 @@ Under `--output json`, stdout holds one object:
 
 ## Getting out again
 
-`menu close` is the ordinary way back to scanning, but it does not work
-everywhere. Some screens refuse it, and refuse `menu back` too:
-
-```
-$ radiocli menu back
-error: going back: scanner rejected the command in its current mode: MSB,
-```
-
-The reliable escape is [`scan`](scan.md), which tries the protocol's way out
-and falls back to a key press when it is refused:
+`menu close` is the ordinary way back to scanning, and `menu back` goes up one
+level. If the scanner refuses either, [`scan`](scan.md) falls back to pressing a
+key:
 
 ```
 $ radiocli scan
-The scanner has left the menus, after one key press.
+The scanner has left the menus.
 ```
 
 By hand, the key that has worked from every screen tested is `avoid`. `soft1`
@@ -258,8 +261,9 @@ Every failure exits with status `1` and prints to stderr.
 | ------- | ------- | --- |
 | `error: no menu is called "<name>": want ...` | The name is not one of those listed. | Use a name from the table. Nothing was opened. |
 | `error: opening the <name> menu: <detail>` | The scanner refused to open it. | Check what is on its screen; some menus are refused from some places. |
-| `error: going back: <detail>` | The scanner refused `MSB`. | Use `radiocli key soft1` to leave the menus. |
+| `error: going back: <detail>` | The scanner refused to go up a level. | Use `radiocli key soft1` to leave the menus. |
 | `error: closing the menu: <detail>` | The scanner refused to leave the menus. | Use `radiocli key soft1`. |
+| `error: no entry called "<value>" is listed here: run "radiocli menu" for the entries, and choose one by its name or index` | The scanner is on a menu that does not list that name, or is not in a menu. | Use a name or index from a bare `menu`. Nothing was chosen. |
 | `error: setting the menu value to "<value>": <detail>` | The scanner would not take that value for the item it is on. | Check with a bare `menu` which item it is actually on. |
 | `error: reading the menu: <detail>` | The scanner did not answer the request. | Run with `--verbose` to see the raw exchange. |
 

@@ -117,20 +117,11 @@ func TestMenu_Navigation(t *testing.T) {
 		t.Errorf("opening reported %q but reading reports %v", opened.Title, again)
 	}
 
-	// Going back and closing are both refused on some screens, which is the
-	// scanner's own answer rather than a fault in the tool. What has to hold
-	// is that a refusal changes nothing and says so, and that the documented
-	// way out works either way.
+	// Both of these were once refused on every screen, because the command went
+	// out malformed, and this test accepted the refusal as the scanner's own.
+	// From the settings and top menus they have to work.
 	t.Run("going back one level", func(t *testing.T) {
-		res := run(t, "menu", "back")
-
-		if res.code != 0 {
-			t.Logf("the scanner refused to go back from %q: %s", opened.Title, firstLine(res.stderr))
-			if !inMenu(t) {
-				t.Error("going back was refused but the scanner left the menus anyway")
-			}
-			return
-		}
+		res := mustRun(t, "menu", "back")
 		if !strings.Contains(res.stderr+res.stdout, "menu") {
 			t.Errorf("going back reported nothing about where it landed:\n%s%s", res.stdout, res.stderr)
 		}
@@ -140,19 +131,7 @@ func TestMenu_Navigation(t *testing.T) {
 		// Get back into a menu first, since "back" may already have left.
 		mustRun(t, "menu", "open", "top")
 
-		res := run(t, "menu", "close")
-		if res.code != 0 {
-			t.Logf("the scanner refused to close the menu: %s", firstLine(res.stderr))
-
-			// This is what the refusal tells the reader to do, so it had
-			// better work.
-			mustRun(t, "scan")
-			if inMenu(t) {
-				t.Error("closing the menu was refused and running scan did not get out either")
-			}
-			return
-		}
-
+		res := mustRun(t, "menu", "close")
 		if !strings.Contains(res.stderr, "left the menus") {
 			t.Errorf("closing the menu did not say it had:\n%s", res.stderr)
 		}

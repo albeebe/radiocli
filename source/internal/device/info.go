@@ -21,13 +21,16 @@ type MenuID string
 // CloseMenu leaves the menu the scanner is in and returns to what it was doing
 // before.
 //
+// The empty field before the value is reserved by the specification and has to
+// be sent. Without it the scanner refuses the command on every screen.
+//
 // Parameters:
 //   - ctx: context for cancellation and timeouts
 //
 // Returns:
 //   - error if the exchange fails or the scanner refuses the command
 func (s *Scanner) CloseMenu(ctx context.Context) error {
-	return s.set(ctx, "MSB,RETURN_PREVOUS_MODE")
+	return s.set(ctx, "MSB,,RETURN_PREVOUS_MODE")
 }
 
 // Decoding reports the digital format the scanner is decoding, or empty when
@@ -44,6 +47,18 @@ func (p Property) Decoding() string {
 		return v
 	}
 	return ""
+}
+
+// Discovering reports whether the scanner is running a discovery session.
+//
+// Only the screen says so. The mode a discovery run reports is "Scan Mode", the
+// same as an ordinary scan, while it sweeps a range of its own and never touches
+// the favorites lists.
+//
+// Returns:
+//   - true while a discovery session is running
+func (i ScannerInfo) Discovering() bool {
+	return strings.HasPrefix(strings.TrimSpace(i.Screen), discoveryScreen)
 }
 
 // Heard flattens what the scanner is listening to into one value.
@@ -188,13 +203,16 @@ func (s *Scanner) List(ctx context.Context, kind ListKind, indexes ...string) (s
 
 // MenuBack goes up one level within the menus, without leaving them.
 //
+// Both fields are empty: the first is reserved and the second, left blank, is
+// what asks for one level. Sending only one of them is refused.
+//
 // Parameters:
 //   - ctx: context for cancellation and timeouts
 //
 // Returns:
 //   - error if the exchange fails or the scanner refuses the command
 func (s *Scanner) MenuBack(ctx context.Context) error {
-	return s.set(ctx, "MSB,")
+	return s.set(ctx, "MSB,,")
 }
 
 // MenuInfo returns the menu the scanner is showing.
@@ -276,6 +294,9 @@ func (p Property) Receiving() bool {
 // scanner out of one by accident, so anything promising to leave it scanning has
 // to ask this as well.
 //
+// Discovery is not counted either, though its mode says otherwise. See
+// Discovering.
+//
 // The weather channels are deliberately not counted, and are not left alone by
 // accident either: they report "WX Scan", which is neither of these names.
 //
@@ -283,6 +304,10 @@ func (p Property) Receiving() bool {
 //   - true if the scanner is working through its favorites lists, false in
 //     every other mode
 func (i ScannerInfo) Scanning() bool {
+	if i.Discovering() {
+		return false
+	}
+
 	mode := strings.TrimSpace(i.Mode)
 	for _, name := range scanModes {
 		if strings.EqualFold(mode, name) {
@@ -363,6 +388,14 @@ func (s *Scanner) ScannerInfo(ctx context.Context) (ScannerInfo, error) {
 
 // SetMenuValue sets the value of the menu item the scanner is on.
 //
+// On a menu of entries the value is an entry's index, and setting it opens that
+// entry. On a text entry screen it is the text, and setting it accepts the
+// value and leaves the screen, so no enter follows it.
+//
+// The empty field before the value is reserved by the specification and has to
+// be sent: without it every value is refused, on every screen. A comma in the
+// value goes out as a tab, which is how the protocol carries one.
+//
 // Parameters:
 //   - ctx: context for cancellation and timeouts
 //   - value: the value to write to the selected menu item
@@ -370,7 +403,7 @@ func (s *Scanner) ScannerInfo(ctx context.Context) (ScannerInfo, error) {
 // Returns:
 //   - error if the exchange fails or the scanner refuses the command
 func (s *Scanner) SetMenuValue(ctx context.Context, value string) error {
-	return s.set(ctx, "MSV,"+value)
+	return s.set(ctx, "MSV,,"+strings.ReplaceAll(value, ",", "\t"))
 }
 
 // Tuned returns what the scanner is on, whichever kind of thing that is.

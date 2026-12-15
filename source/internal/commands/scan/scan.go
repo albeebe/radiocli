@@ -5,9 +5,9 @@
 // Package scan implements the "scan" command, which returns the scanner to
 // its operating screen from wherever it has been left.
 //
-// Getting out of the menus is not one reliable command. The protocol's own
-// "leave the menus" command is refused on some screens, and the key that
-// always works is the same key that avoids the current channel when the
+// Getting out of the menus is not one safe command. The protocol has its own
+// way to leave them, and this falls back to a key if that is refused. The key
+// that always works is the same key that avoids the current channel when the
 // scanner is not in a menu. So this checks where the scanner is before every
 // press, and stops the moment it is out.
 //
@@ -46,13 +46,13 @@ func New(app *appcontext.App) *cobra.Command {
 		Long: "Scan takes the scanner out of whatever menu it has been left in and returns it\n" +
 			"to its operating screen.\n\n" +
 			"It tries the protocol's own way out first, and falls back to the key that\n" +
-			"leaves the menus when that is refused, which happens on several screens. It\n" +
+			"leaves the menus if that is refused. It\n" +
 			"checks where the scanner is before every press, because the same key avoids\n" +
 			"the current channel when the scanner is not in a menu.\n\n" +
 			"It also returns a scanner that is out of the menus but still not scanning:\n" +
 			"one holding a frequency after \"radiocli tune\", one holding a channel after\n" +
 			"someone turned its knob, and one sweeping a range of its own after\n" +
-			"\"radiocli banks scan\". None of them looks like a menu and none says so\n" +
+			"\"radiocli banks scan\" or in a discovery session. None of them looks like a menu and none says so\n" +
 			"plainly on screen.\n\n" +
 			"Running it on a scanner that is already scanning does nothing at all.",
 		Args: cobra.NoArgs,
@@ -143,6 +143,12 @@ func leaveMode(ctx context.Context, client *device.Scanner) (string, error) {
 	mode := strings.TrimSpace(info.Mode)
 	if mode == "" {
 		return "", nil
+	}
+
+	if info.Discovering() {
+		// Discovery reports the mode of an ordinary scan, and "has left Scan
+		// Mode and is scanning again" tells nobody anything.
+		mode = "discovery"
 	}
 
 	if err := client.JumpToMode(ctx, device.ScanModeScan, ""); err != nil {
@@ -315,7 +321,7 @@ func run(ctx context.Context, app *appcontext.App) error {
 		return resume(ctx, app, client)
 	}
 
-	// The protocol's own way out, which is refused on some screens.
+	// The protocol's own way out, with the key as the fallback.
 	graceful := client.CloseMenu(ctx)
 
 	// The pressing is shared with the commands that edit a name, which have to

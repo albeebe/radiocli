@@ -197,10 +197,11 @@ func Test_inMenu(t *testing.T) {
 
 // Test_leaveMode covers bringing the scanner back from a mode it was put in.
 //
-// Coverage: 100% (7 test cases covering every branch)
+// Coverage: 100% (8 test cases covering every branch)
 //
 // Test cases:
 //   - Success: a scanner in a custom search is brought back and the mode named
+//   - Discovery: a discovery run is ended and named as one
 //   - AlreadyScanning: a scanner already scanning is left alone
 //   - NoMode: a scanner reporting no mode at all is left alone
 //   - InfoFails: a scanner that will not say what it is doing is reported
@@ -228,6 +229,27 @@ func Test_leaveMode(t *testing.T) {
 		}
 		if got != "Custom Search" {
 			t.Errorf("leaveMode named %q, wanted the custom search", got)
+		}
+	})
+
+	// Verify a discovery run is ended, and named as that rather than by the mode
+	// it reports, which is a scan's
+	t.Run("Discovery", func(t *testing.T) {
+		reads := 0
+		conn := &stubConn{execXML: func(string) (string, error) {
+			reads++
+			if reads == 1 {
+				return `<Info Mode="Scan Mode" V_Screen="discovery_conventional"/>`, nil
+			}
+			return `<Info Mode="Scan Mode" V_Screen="scan"/>`, nil
+		}}
+
+		got, err := leaveMode(context.Background(), device.New(conn))
+		if err != nil {
+			t.Fatalf("leaveMode: %v", err)
+		}
+		if got != "discovery" {
+			t.Errorf("leaveMode named %q, wanted discovery", got)
 		}
 	})
 
