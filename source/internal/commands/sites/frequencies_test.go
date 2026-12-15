@@ -171,7 +171,7 @@ func Test_addOne(t *testing.T) {
 		}
 	})
 
-	// Verify that the frequency is typed on the keypad and accepted
+	// Verify that the frequency is entered and accepted in one command
 	t.Run("Success", func(t *testing.T) {
 		conn := &stubConn{
 			screens: []string{newFrequency},
@@ -181,8 +181,8 @@ func Test_addOne(t *testing.T) {
 		if err := addOne(context.Background(), device.New(conn), "851.050"); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
-		if !strings.Contains(strings.Join(conn.sent, " "), "KEY,8,P") {
-			t.Errorf("expected the digits to be pressed, got: %v", conn.sent)
+		if !strings.Contains(strings.Join(conn.sent, " "), "MSV,,851.050") {
+			t.Errorf("expected the frequency to be entered, got: %v", conn.sent)
 		}
 	})
 }

@@ -22,7 +22,7 @@ var builtInNames = map[string]string{
 
 // How a list document says it was cut short. The footer is the last element of
 // a reply that carries one, and EOT is the scanner's own spelling of "end of
-// text": "1" for a document that finished, "0" for one it had to stop writing.
+// text": "1" on the last page of a list, "0" on one with another after it.
 //
 // Not every reply carries a footer, so the absence of one says nothing.
 const (
@@ -34,7 +34,7 @@ const (
 // known is every element name a list document can be built from. A document
 // carrying one of these when a different one was asked for is the scanner
 // answering the wrong question, rather than answering emptily.
-var known = []string{"FL", "SYS", "DEPT", "CFREQ", "TGID", "SITE", "SFREQ", "FTO", "CS_BANK"}
+var known = []string{"FL", "SYS", "DEPT", "CFREQ", "TGID", "SITE", "SFREQ", "FTO", "CS_BANK", "CNV_DISCOV"}
 
 // Named is anything this package reports that carries a name and an index.
 type Named interface {
@@ -122,6 +122,33 @@ type Department struct {
 	// blank field here means "not read" and not "not set". See ErrIncomplete for
 	// why the scanner leaves entries out.
 	Partial bool `json:"partial,omitempty"`
+}
+
+// DiscoverySession is one conventional discovery session stored on the scanner:
+// a range to sweep and the settings it is swept with.
+type DiscoverySession struct {
+	// Name is what the session is called. Sessions have no index: the scanner
+	// starts one by its name.
+	Name string `json:"name"`
+
+	// Lower and Upper are the ends of the range, as the scanner writes them.
+	// Both are zero on a session whose range was never set.
+	Lower string `json:"lower"`
+	Upper string `json:"upper"`
+
+	// Modulation is how it listens, such as "NFM", or "Auto".
+	Modulation string `json:"modulation"`
+
+	// Step is the distance between the frequencies it tries, in hertz, or
+	// "Auto". The scanner writes 8.33 kHz as "8333".
+	Step string `json:"step"`
+
+	// TimeOut is how long it stays on one signal, such as "10 sec", or "Off".
+	TimeOut string `json:"timeOut"`
+
+	// ComparesDatabase reports whether the session leaves out frequencies the
+	// scanner's database already holds.
+	ComparesDatabase bool `json:"comparesDatabase"`
 }
 
 // FavoritesList is one of the scanner's favorites lists.

@@ -632,44 +632,51 @@ A favorites list read looks like this:
 The sub-audio setting covers CTCSS, DCS, P25 NAC, DMR color code, NXDN RAN and
 area, depending on the system.
 
-### A long list is cut short, and there is no way to ask for the rest
+### A long list comes in pages
 
-The reply is capped at roughly a kilobyte. When the list does not fit, the
-scanner ends the document early and says so in a footer:
+*2026-12-15, replacing an earlier entry that said the rest could not be had*
+
+A list that does not fit in roughly a kilobyte is sent as several documents, one
+straight after another. Nothing has to be sent to get the later ones. Each is a
+whole answer with its own `GLT,<XML>,` header, its own XML declaration and its
+own root element, and ends in a footer that numbers it:
 
 ```xml
   <Footer No="1" EOT="0"/>
 ```
 
-`EOT="0"` means this is not the end. A document that did finish carries
-`EOT="1"`, and some carry no footer at all.
+`EOT="0"` means another page follows, and `EOT="1"` is the last. Some documents
+carry no footer at all, and those are whole.
 
-Nothing found asks for the second part. Sending the same command again
-answers with the same first part, six times out of six. Putting a number in the
-request, `GLT,CS_BANK,2`, is ignored and answers with the first part too. Once,
-out of many attempts, a second document arrived carrying `No="2" EOT="1"` and
-the missing rows; it has not been reproduced, and reads like a late reply to an
-earlier request rather than an answer to that one.
+| Request | Rows | Pages | All of it arrived after |
+| ------- | ---- | ----- | ----------------------- |
+| A department of 23 channels | 23 | 4 | 20 ms |
+| A department of 14 channels | 14 | 2 | not timed |
+| The custom search banks | 10 | 2 | 9 ms |
+| Seven discovery sessions | 7 | 2 | not timed |
 
-Measured on the custom search banks, which are ten rows of about 108 bytes.
-Nine come back and the tenth does not, so how many rows survive depends on how
-long the names are, not on how many rows there are. Anything reading a list
-this way has to check what it got against what it expected rather than trusting
-the document to be complete.
+`MSI` does the same, with a longer page. A channel menu of 24 entries put them
+all on page one and followed it with an empty page two, and a color picker sent
+its 147 colors in six. A later page of a menu repeats the title and the rest of
+the root element's attributes.
 
-Confirmed again on a department of forty CB channels, which are `CFREQ` rows of
-about the same size: seven came back. That one cost something, because nothing
-was checking the footer at the time. `radiocli channels` reported seven of the
-forty and said nothing about the rest, in text and in JSON alike, which reads
-exactly like a department holding seven channels. The count was only caught by
-cross-checking against `scanning`, which enumerates from a different request.
+A number in the request, `GLT,CS_BANK,2`, is ignored.
 
-Every list read now checks the footer, and the ones that have to be complete are
-finished the same way `banks` always did it: by walking that list's own menu and
-reading the names off the screen. The knob reaches every entry whether or not the
-protocol will report it. What the screen cannot supply is everything the row
-carried besides the name, so those entries are marked as partly read rather than
-filled in with guesses.
+**The earlier entry was wrong, and expensively so.** The tool stopped reading at
+the end of the first document and cleared the port before its next command, which
+threw the other pages away. From inside the tool that looks the same as a scanner
+that never sent them. A second page did turn up once, and was put down to a late
+reply. Forty CB channels were reported as seven, and every read of a long list
+was then built to finish the job by walking the menus. A raw script that went on
+reading until the port was quiet settled it in one try.
+
+Two things to guard against when joining them:
+
+- **A page left over from an answer that was given up on** carries the same
+  command name as the next `GLT`, so its echo does not give it away. Its footer
+  does: an answer starts at `No="1"`.
+- **A page that never comes.** It has not been seen, but the only way to notice is
+  a time limit, and the document then still ends in `EOT="0"`.
 
 ---
 
@@ -774,6 +781,12 @@ Sending a channel index of all ones (`0xFFFFFFFF`) starts scanning from the top
 channel, which is the reliable way to say "just start scanning" without knowing
 where the radio currently is. That is what releases a hold.
 
+`GLT,CNV_DISCOV` gives a session's step in hertz, as `12500`, with 8.33 kHz as
+`8333`, or `Auto`. While it runs, `GSI` writes it differently: `25kHz` for `25000`.
+
+`CDIS_MODE` takes the session's name as it was typed and starts it, from
+scanning. `JPM,SCN_MODE,` with an empty index ends it. Both checked 2026-12-15.
+
 If a temporary clock has been set, both discovery mode and weather alert mode
 refuse.
 
@@ -868,6 +881,11 @@ Menus that can be opened by name:
 There is no id for Display Options, so that entire menu, including everything
 about color, can only be reached by pressing keys.
 
+**The reserved field has to be sent, empty.** `MSB,,` goes up a level and
+`MSV,,Cyan` sets a value. `MSB,` and `MSV,Cyan`, with the field left out, are
+answered `ERR` on every screen. This tool sent them that way until 2026-12-15,
+and the refusals were written up here as the scanner's doing.
+
 Going back takes either an empty level, meaning one step, or a value meaning
 leave the menus entirely. That value is misspelled in the specification, and
 the radio accepts the misspelling. Anything talking to the radio has to
@@ -881,37 +899,48 @@ Input menus carry a maximum length and which keys are enabled; location menus ad
 a flag saying whether they want latitude or longitude; error menus carry the
 message and whether the scan button is available.
 
-The item list is truncated, without saying so.
+A long item list comes [in pages](#a-long-list-comes-in-pages), like any other
+list. Earlier notes had a color picker listing 26 of its 147 colors and a layout
+editor listing 20 of its areas, which was the first page of each. A picker lists
+all 147 in six pages.
 
-| Menu | Real size | Items listed |
-| ---- | --------- | ------------ |
-| A display layout editor | up to 50 | 20 |
-| A color picker | 147 | 26 |
-| The Customize menu | 8 | none at all |
-| A favorites list menu | all | omits one entry |
+Two faults remain once every page is read:
 
-A color picker's listing also does not mark which entry is current, so it
-cannot be used to locate the selection either.
+- The Customize menu, with 8 entries, lists none at all and reports `TypeError`.
+- Some menus leave out a row that is on the screen. A favorites list's menu omits
+  `Review Avoids`, and Display Options omits `Customize`. The indexes skip a
+  number where the row should be.
+
+A picker's current color is in the root element, as `Value="White"
+Selected="143"`, rather than marked on its item.
 
 Two separate mistakes traced back to trusting a listing: a walk that stopped at
 20 items believing it was done, and a wrap test that computed zero steps and
-proved nothing. The screen is the only complete source. Anything counting
-positions in a long menu has to count them there.
+proved nothing. Because of the missing rows, anything counting positions still
+has to count them on the screen.
 
 ## Setting a value
 
 The set command takes either the index of an item in a select menu or the text
 for an input menu, with the usual comma-to-tab rule.
 
-It is refused inside a color picker, by name and by index alike:
-
 ```
-->  MSV,Cyan   <- rejected in its current mode
-->  MSV,22     <- rejected in its current mode
+->  MSV,,9             choose entry 9 of a select menu, as turning to it and pressing enter would
+->  MSV,,GREEN BANK    put text into an input menu and accept it
 ```
 
-So the knob is the only way to move a picker, one color at a time. That is the
-single largest cost in setting a color and it is not avoidable.
+It accepts as well as sets, so the radio has already left the screen by the time
+it answers. A value an input menu will not take opens a warning instead, and the
+answer is still `OK`, so the screen has to be read to know.
+
+**In a select menu send the index and never the name.** A color picker sitting
+on `Black` was sent `MSV,,Black` on 2026-12-15, answered `OK`, and stored
+`Aliceblue`, which is entry 0. A name seems to be read as the number zero. Sent
+`MSV,,7` with the knob one past it, the same picker stored `Black`, so an index
+does work in a picker and the knob is not needed there.
+
+The index is the one `MSI` gives the entry, and it counts entries `MSI` leaves
+out. It works on screens `MSI` will not describe at all.
 
 ---
 
@@ -1672,7 +1701,7 @@ same reason the serial number is.
 | `MSI` | true | Read the menu currently on screen, as XML |
 | `MSM` | false | **Switches the radio into USB mass storage mode.** Answers `OK`, then the serial port disappears and the memory card mounts |
 | `MSN` | false | Answers nothing. Sent immediately after `MSM`, so its silence may only mean the radio was already leaving |
-| `MSV` | true | Write a value into the menu item the radio is on. Refused inside a color picker |
+| `MSV` | true | Write a value into the menu item the radio is on |
 
 Two commands ended runs in this block, which is why it took three:
 

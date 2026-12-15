@@ -80,8 +80,7 @@ func Awaken(ctx context.Context, client *device.Scanner) error {
 
 // Back climbs one level out of the menus, without leaving them.
 //
-// The menu key is used rather than the protocol's own command, because that
-// command is refused on several of the screens this needs to climb out of.
+// The menu key is used, which does the same as the protocol's own command.
 //
 // Parameters:
 //   - ctx: context for cancellation and timeouts
@@ -343,9 +342,8 @@ func HighlightedRow(ctx context.Context, client *device.Scanner) (Row, error) {
 // Leave takes the scanner out of the menus and back to scanning, and reports
 // how many key presses it took.
 //
-// It presses a key rather than sending the protocol's own command, because that
-// command is refused on several screens, including the text entry ones that a
-// command which has just edited something finds itself on.
+// It presses a key rather than sending the protocol's own command, which the
+// "scan" command tries first and falls back to this from.
 //
 // Getting out of the menus is not the whole job, which is why this finishes by
 // calling Resume. A scanner that was tuned to a frequency or parked on a
@@ -760,12 +758,12 @@ func entries(rows []row, seen []listed) []Entry {
 
 	out := make([]Entry, 0, len(rows))
 	for _, r := range rows {
-		e := Entry{Name: r.text, Cut: r.cut}
+		e := Entry{Name: r.text, Full: r.text, Cut: r.cut}
 		for i, l := range seen {
 			if taken[i] || !matches(r, l.name) {
 				continue
 			}
-			e.Index = l.index
+			e.Full, e.Index = l.name, l.index
 			taken[i] = true
 			break
 		}
@@ -961,10 +959,9 @@ func matches(shown row, want string) bool {
 // note asks the scanner for its own listing of the menu on screen and keeps the
 // rows it has not already got.
 //
-// It is called at every step of a walk because the listing is a window on a long
-// menu rather than the whole of it: the rows it carries change as the cursor
-// moves, and gathering them as they pass is the only way to end up with more
-// than one screenful.
+// It is called at every step of a walk because a listing can leave out rows that
+// are really there, and can lose a page of a long menu on the way. Asking again
+// costs milliseconds, and gives each step another chance at the missing ones.
 //
 // A listing that cannot be read is not an error here. The indexes are a bonus on
 // top of the names, which are what the walk is really for, and several of the

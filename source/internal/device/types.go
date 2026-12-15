@@ -64,6 +64,11 @@ const (
 	// considerably longer than a one-line reply.
 	xmlTimeout = 15 * time.Second
 
+	// pageTimeout is how long the scanner may take to start and finish the next
+	// page of a long document. It sends them back to back, a few milliseconds
+	// apart, so this is only ever waited out when one has gone missing.
+	pageTimeout = time.Second
+
 	// rebuildTimeout is how long a command that sends the scanner away to
 	// rebuild its channel list may take to answer.
 	//
@@ -128,6 +133,12 @@ const (
 	// DisplayWhiteBackground draws black text on white, ignoring those colors.
 	DisplayWhiteBackground DisplayMode = 2
 )
+
+// discoveryScreen opens the name of the screen the scanner shows while it runs a
+// discovery session, such as "discovery_conventional". Only the conventional
+// name has been read off a scanner; the prefix is meant to cover the trunking
+// one as well.
+const discoveryScreen = "discovery_"
 
 // frequencyUnit is what one step of the protocol's integer encoding is worth.
 const frequencyUnit = Frequency(100)
@@ -283,6 +294,11 @@ const (
 
 	// ListTriggeredOut lists the tone-out channels. It takes no index.
 	ListTriggeredOut ListKind = "FTO"
+
+	// ListConventionalDiscovery lists the conventional discovery sessions
+	// stored on the scanner, with the settings each one runs with. It takes no
+	// index, and says nothing about the runs a session has made.
+	ListConventionalDiscovery ListKind = "CNV_DISCOV"
 
 	// ListCustomSearchBanks lists the ten custom search banks, with the range
 	// each one sweeps. It takes no index.
@@ -453,12 +469,12 @@ const (
 	// name.
 	ScanModeUserRecord ScanMode = "UREC_MODE"
 
-	// ScanModeToneDiscovery and ScanModeCallDiscovery are the two discovery
-	// modes, which log what they find into a named session. Each takes that
-	// session's name as its index, and both refuse while a temporary clock is
-	// set.
-	ScanModeToneDiscovery ScanMode = "TDIS_MODE"
-	ScanModeCallDiscovery ScanMode = "CDIS_MODE"
+	// ScanModeTrunkDiscovery and ScanModeConventionalDiscovery are the two
+	// discovery modes, which log what they find into a named session. Each
+	// takes that session's name as its index, and both refuse while a
+	// temporary clock is set.
+	ScanModeTrunkDiscovery        ScanMode = "TDIS_MODE"
+	ScanModeConventionalDiscovery ScanMode = "CDIS_MODE"
 )
 
 // The scanner speaks a line protocol. The host writes a command terminated by
@@ -733,6 +749,27 @@ type ConvFrequency struct {
 	// absent reads as absent everywhere above here.
 	Talkgroup string `xml:"TGID,attr" json:"talkgroup,omitempty"`
 	UnitID    string `xml:"U_Id,attr" json:"unitId,omitempty"`
+}
+
+// Discovery is what the scanner is doing while it runs a conventional discovery
+// session.
+type Discovery struct {
+	// Lower and Upper are the ends of the range being swept, as the scanner
+	// writes them.
+	Lower string `xml:"Lower,attr" json:"lower,omitempty"`
+	Upper string `xml:"Upper,attr" json:"upper,omitempty"`
+
+	// Frequency is the one being listened to at this instant, as the scanner
+	// writes it. It changes many times a second while nothing is heard.
+	Frequency string `xml:"Freq,attr" json:"frequency,omitempty"`
+
+	// Tone is the tone or code decoded on that frequency, such as
+	// "CTCSS 136.5Hz", and is "None" when there is none.
+	Tone string `xml:"SAD,attr" json:"tone,omitempty"`
+
+	// Hits is how many different frequencies the run has logged, written as
+	// "Hits:7". How often each one was heard is only in the saved results.
+	Hits string `xml:"HitCount,attr" json:"hits,omitempty"`
 }
 
 // Display is the scanner's screen as text.
@@ -1095,6 +1132,10 @@ type ScannerInfo struct {
 	// SearchRange is the span the scanner will search and tune within, when it
 	// is searching. It is empty in the modes that are not.
 	SearchRange SearchRange `xml:"SearchRange" json:"searchRange,omitempty"`
+
+	// Discovery is the conventional discovery run in progress, and is empty
+	// unless there is one. Ask Discovering rather than looking at it.
+	Discovery Discovery `xml:"ConventionalDiscovery" json:"discovery,omitempty"`
 
 	// Weather is what the scanner is doing on the weather channels. It is
 	// empty unless it is on them. The scanner reports it as two elements

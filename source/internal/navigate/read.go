@@ -338,9 +338,9 @@ func ResolveSystem(ctx context.Context, client *device.Scanner, want string) (st
 // filled finishes a list the scanner cut short, by walking the menu that shows
 // the same list on screen.
 //
-// The protocol caps a list reply at about a kilobyte and offers no way to ask
-// for the rest, so a long list comes back as a prefix with a footer admitting
-// it. The screen has no such cap: the knob reaches every entry, one at a time.
+// The scanner sends a long list in pages, which the device package joins. Should
+// one never arrive, the list comes back as a prefix with a footer admitting it.
+// The screen still has it all: the knob reaches every entry, one at a time.
 // So the rows that did arrive are kept for their details, and the walk supplies
 // the names of the ones that did not.
 //

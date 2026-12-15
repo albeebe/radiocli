@@ -1929,11 +1929,12 @@ func Test_renderMenu(t *testing.T) {
 
 // TestFullEntries tests the FullEntries function with 100% coverage.
 //
-// Coverage: 100% (4 test cases covering all branches)
+// Coverage: 100% (5 test cases covering all branches)
 //
 // Test cases:
 //   - Success: every entry is read off the screen and given the index the
 //     scanner's own listing mentioned it under
+//   - Full: a name the display cut short is given whole as well
 //   - Unlisted: an entry the listing never mentions comes back without an index
 //   - FirstReadError: a screen that cannot be read at the start is reported
 //   - TurnError: a knob the scanner will not turn is reported
@@ -1961,6 +1962,23 @@ func TestFullEntries(t *testing.T) {
 		}
 		if got[1].Name != "Squelch" || got[1].Index != "2" {
 			t.Errorf("second entry = %+v, want Squelch with the listing's index", got[1])
+		}
+	})
+
+	// Verify that a name the display cut short can still be had in full.
+	t.Run("Full", func(t *testing.T) {
+		var pressed []string
+		conn := menu([]string{"Volume", "Pocahontas County Sher\x06\x07"}, &pressed)
+		conn.execXML = func(command string) (string, error) {
+			return menuDoc("Settings", "Pocahontas County Sheriff"), nil
+		}
+
+		got, err := FullEntries(context.Background(), client(conn))
+		if err != nil {
+			t.Fatalf("FullEntries() = %v, want nil", err)
+		}
+		if got[0].Full != "Volume" || got[1].Full != "Pocahontas County Sheriff" {
+			t.Errorf("full names = %q and %q, want the listing's where it gave one", got[0].Full, got[1].Full)
 		}
 	})
 

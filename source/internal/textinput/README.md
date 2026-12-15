@@ -1,10 +1,10 @@
 # textinput
 
 ## What this does?
-This package types a word or a number into one of the scanner's on-screen text boxes, such as the one that appears when renaming a favorites list. It does it the same way a person would, by turning the knob and pressing keys, because the radio offers no command for setting text directly.
+This package types a word or a number into one of the scanner's on-screen text boxes, such as the one that appears when renaming a favorites list. It sends the whole value in one command, and falls back to turning the knob and pressing keys, the way a person would, when the radio refuses that.
 
 ## Why we use it?
-The scanner will not be told what to put in a text box. Its own command for setting a value is refused on these screens, and so are the character keys, so the only way a name gets in is one character at a time: turn the knob until the character under the cursor is the right one, press a key to move along, and repeat to the end. Working that out by hand is fiddly and easy to get wrong, because the knob does not move the way the radio's own reported character set suggests, and a press the scanner misses leaves a silently wrong name behind.
+One command puts a value in and accepts it, and nearly every entry goes that way. When the scanner refuses it, the character keys are no help either, so the name has to go in one character at a time: turn the knob until the character under the cursor is the right one, press a key to move along, and repeat to the end. Working that out by hand is fiddly and easy to get wrong, because the knob does not move the way the radio's own reported character set suggests, and a press the scanner misses leaves a silently wrong name behind.
 
 Keeping this in its own package means every command that has to name something reuses one careful implementation instead of each growing its own. That matters because the awkward parts were found by experiment rather than read in a manual: the space sits at the front of the cycle even though the scanner lists it last, a cursor moved past the end of a value reports a space that is not really there, and a screen that accepts only digits has to be typed on the keypad instead of turned to. Each character is read back after it is set, so a missed press is caught at the position it happened rather than discovered as a wrong name afterwards.
 

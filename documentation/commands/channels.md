@@ -244,26 +244,14 @@ there, `radiocli key no` followed by `radiocli scan` clears it.
 
 ## Long departments
 
-The scanner caps a list reply at roughly a kilobyte and offers no way to ask for
-the rest. A department of forty CB channels does not fit: the scanner sends the
-first seven or so, marks the document `EOT="0"` to say there is more, and stops.
-Nothing asks for the second part, because nothing can. Repeating the request
-answers with the same first part.
+The scanner sends a long list in pages of roughly a kilobyte, one straight after
+another. `radiocli` reads all of them, so a department of 23 channels is listed
+in full in well under a second, without interrupting the scan.
 
-`radiocli` used to hand that straight back, so a department of forty channels
-listed as seven with nothing anywhere saying so. It no longer does. When the
-scanner admits it cut the list short, the rest of the names are read the slow
-way, off the scanner's own menus, which is the one reading that misses nothing:
-the knob reaches every entry whether or not the protocol will report it.
-
-That costs several seconds and stops the scan, and it happens only when the
-scanner has said the list was short. Reading the frequencies of those extra
-channels means opening each one, which is the bulk of it, so `--names` is much
-faster in a long department.
-
-The result is complete either way. Nothing in the output distinguishes a channel
-the protocol reported from one read off the screen, because by then both are
-fully read.
+Should a page go missing on the way, the channels that were in it are read the
+slow way instead, off the scanner's own menus. That means opening each one to
+read its frequency, which takes seconds and stops the scan. `--names` skips that
+part. It has not been seen to happen, and the result is complete either way.
 
 ## When to use `scanning` instead
 

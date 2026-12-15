@@ -215,31 +215,28 @@ replaced all of it.
 carrying `FL` when you asked for something else means the keyword is wrong far
 more often than it means the firmware is.
 
-### `MSI` menu listings are truncated, and sometimes empty
+### `MSI` menu listings miss rows, and are sometimes empty
 
-*2026-08-04, 2026-08-05*
-
-The protocol's menu listing cannot be trusted for anything long:
+*2026-08-04, 2026-08-05, corrected 2026-12-15*
 
 | Menu | Real size | What `MSI` lists |
 | ---- | --------- | ---------------- |
-| A layout editor | up to 50 areas | 20 |
-| A color picker | 147 colors | 26 |
 | The Customize menu | 8 entries | nothing at all |
 | A favorites list menu | all entries | omits `Review Avoids` |
+| Display Options | 6 entries | omits `Customize` |
 
-The picker's listing also does not mark which entry is current, so it cannot be
-used to locate the selection either.
+This entry used to say that long menus were cut short as well. They are not. They
+come [in pages](protocol.md#a-long-list-comes-in-pages), and only the first was
+being read.
 
 **Why it matters.** Two separate mistakes in one session traced back to
 believing a listing: a walk that stopped at 20 areas thinking it was done, and a
-wrap test that computed zero steps and proved nothing. The screen is the only
-complete source, and anything counting positions has to count them there.
+wrap test that computed zero steps and proved nothing. With every page read those
+would have worked, but a menu with a row missing still throws off anything that
+counts positions, so those are counted on the screen.
 
 The listing is still the only thing that carries an **index**, and the screen
-never does, so anything that needs both has to read both. Whether the listing is
-a fixed first-N or a window that slides with the cursor has not been measured.
-See [Still unexplained](#still-unexplained).
+never does, so anything that needs both has to read both.
 
 ### A duplicate frequency raises a popup that waits for ever
 
@@ -270,20 +267,49 @@ a second create on the same frequency, N, and the department still holds one
 channel. The stray came from the timeout, not from the prompt. The end to end
 suite checks it, in `TestChannelsNew_DuplicateFrequency`.
 
-### `MSV` is refused inside a color picker
+### `MSV` takes a name for the number zero
 
-*2026-08-05*
+*2026-12-15*
 
-The protocol's own way of writing a value into the menu item the scanner is on
-does not work in a picker, by name or by index:
+Writing a value into a select menu wants the entry's index. Given a name it
+answers `OK` and chooses entry 0. A color picker on `Black` was sent
+`MSV,,Black` and stored `Aliceblue`.
 
-```
--> MSV,Cyan   <- rejected in its current mode
--> MSV,22     <- rejected in its current mode
-```
+An earlier version of this file said `MSV` was refused inside a picker. It was
+refused everywhere, because it was being sent without its empty reserved field.
 
-So the knob is the only way to move a picker, one color at a time. That is the
-single biggest cost in setting a color, and it is not avoidable.
+### Discovery calls itself a scan
+
+*2026-12-15*
+
+While a discovery session runs, the mode field reads `Scan Mode`, the same as an
+ordinary scan, though the favorites lists are not being touched. Only the screen
+name, `discovery_conventional`, says otherwise.
+
+### A discovery run counts recordings, not airtime
+
+*2026-12-15*
+
+The time beside each frequency in a run's results is audio recorded. It stops at
+the session's `Set Record Duration`, 30 seconds unless changed, and is `0s` for
+everything when that is `None`. A weather broadcast listened to for two minutes
+was logged as 30 seconds.
+
+### A discovery run keeps the settings it started with
+
+*2026-12-15*
+
+Changing a session's step and modulation and then resuming one of its runs
+changes nothing: the run carries on with the old ones. A new run of the session
+uses the new ones. The live hit count does carry over when a run is resumed.
+
+### Deleting a discovery session leaves its runs
+
+*2026-12-15*
+
+The runs stay under Review Discovery, named after a session that is gone, and
+have to be deleted one by one. Their numbers count every run on the scanner
+rather than that session's, so a session's first run can be `_RUN0004`.
 
 ### Nothing in a reply says who asked
 
@@ -751,13 +777,6 @@ no reason to use `STS` except habit.
   which is evidence but not proof.
 - **Whether any of this differs on a fresh radio**, or on an SDS100. Everything
   here is one scanner on one firmware.
-- **Whether an `MSI` listing slides with the cursor.** It reports 20 of 50
-  areas, but nothing has established whether those 20 are always the first 20 or
-  the 20 around wherever the knob is. It matters because it decides whether
-  gathering the listing at every step of a walk recovers indexes for a whole
-  long menu or only ever for its first screenful. The experiment is one walk
-  round a menu of more than 26 entries, recording each listing as it goes and
-  comparing the union against the names read off the display.
 - **Whether popup buttons can be read from the protocol.** The specification
   says a button popup carries each button's label and key code, which would be
   an exact way to recognise a prompt instead of matching screen text. Nothing

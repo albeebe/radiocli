@@ -19,9 +19,9 @@
 // written within a file. That is the only lever there is, so the slow tests are
 // in files whose names begin with z_ and run last.
 //
-// Slow here means typing. Creating or renaming anything means spelling a name
-// into the scanner one character at a time, which takes ten seconds or more per
-// entry, and those tests together are most of a run. Sitting them at the end
+// Slow here means editing. Creating, renaming or deleting anything means walking
+// the menus and waiting for the scanner to save, several times per test, and
+// those tests together are most of a run. Sitting them at the end
 // means a run reports nearly everything it knows in the first minute or two,
 // and a run stopped early has still answered most of the questions.
 //
@@ -82,8 +82,7 @@ const recordFor = 20 * time.Second
 
 // commandTimeout caps a single run of the tool. It is generous because it has
 // to cover the slowest thing the tool does: "location gps --wait" sits through
-// up to 90 seconds of satellite hunting, and a rename types a name one
-// character at a time.
+// up to 90 seconds of satellite hunting.
 const commandTimeout = 4 * time.Minute
 
 // harness is everything the tests share: the binary under test, the config

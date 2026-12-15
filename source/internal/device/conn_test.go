@@ -7,6 +7,7 @@ package device
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -145,10 +146,14 @@ func Test_connExecute(t *testing.T) {
 
 // Test_connExecuteXML tests the conn ExecuteXML method with 100% coverage.
 //
-// Coverage: 100% (5 test cases covering all branches)
+// Coverage: 100% (10 test cases covering all branches)
 //
 // Test cases:
 //   - Success: the header is accepted and the document read to its root's close
+//   - Pages: a long answer sent in pages comes back as one document
+//   - LatePages: pages of an earlier answer are never taken for this one
+//   - OnlyLatePages: a late page with nothing after it is not an answer
+//   - PageError: a port that fails between pages is reported
 //   - WriteError: a closed connection is reported before anything is sent
 //   - ResponseError: a scanner that never answers is reported
 //   - RejectedError: a refusal in the header is reported
@@ -166,6 +171,52 @@ func Test_connExecuteXML(t *testing.T) {
 		}
 		if !strings.HasSuffix(doc, "</GLT>\n") {
 			t.Errorf("document %q does not end at the root element", doc)
+		}
+	})
+
+	// Verify that the pages of a long answer come back as one document, with
+	// nothing of the joins left in it.
+	t.Run("Pages", func(t *testing.T) {
+		c := newTestConn(&fakePort{chunks: []string{page(1, "0", "A", "B"), page(2, "0", "C"), page(3, "1", "D")}})
+		doc, err := c.ExecuteXML(context.Background(), "GLT,FL")
+		if err != nil {
+			t.Fatalf("executing: %v", err)
+		}
+		want := "<?xml version=\"1.0\"?>\n<GLT>\n  <FL Name=\"A\"/>\n  <FL Name=\"B\"/>\n" +
+			"  <FL Name=\"C\"/>\n  <FL Name=\"D\"/>\n  <Footer No=\"3\" EOT=\"1\"/>\n</GLT>\n"
+		if doc != want {
+			t.Errorf("got %q, want %q", doc, want)
+		}
+	})
+
+	// Verify that pages left over from an answer that was given up on are not
+	// taken for the answer to the next command of the same name.
+	t.Run("LatePages", func(t *testing.T) {
+		c := newTestConn(&fakePort{chunks: []string{page(2, "0", "OLD"), page(3, "1", "OLDER"), page(1, "1", "NEW")}})
+		doc, err := c.ExecuteXML(context.Background(), "GLT,FL")
+		if err != nil {
+			t.Fatalf("executing: %v", err)
+		}
+		if strings.Contains(doc, "OLD") || !strings.Contains(doc, "NEW") {
+			t.Errorf("got %q, want only the new answer", doc)
+		}
+	})
+
+	// Verify that a late page with no answer after it is a failure, not an answer.
+	t.Run("OnlyLatePages", func(t *testing.T) {
+		c := newTestConn(&fakePort{chunks: []string{page(2, "1", "OLD")}, readErr: errors.New("unplugged")})
+		if doc, err := c.ExecuteXML(context.Background(), "GLT,FL"); err == nil {
+			t.Errorf("got %q, want an error", doc)
+		}
+	})
+
+	// Verify that a port that fails between pages is reported rather than
+	// passed off as a list the scanner cut short.
+	t.Run("PageError", func(t *testing.T) {
+		c := newTestConn(&fakePort{chunks: []string{page(1, "0", "A")}, readErr: errors.New("unplugged")})
+		_, err := c.ExecuteXML(context.Background(), "GLT,FL")
+		if err == nil || !strings.Contains(err.Error(), "reading page 2") {
+			t.Errorf("got %v, want the page named", err)
 		}
 	})
 
@@ -442,6 +493,55 @@ func Test_connReadLine(t *testing.T) {
 	})
 }
 
+// Test_connReadPages tests the conn readPages method with 100% coverage.
+//
+// Coverage: 100% (4 test cases covering every way it stops early)
+//
+// Test cases:
+//   - NeverArrives: the rows that came are kept, still marked as unfinished
+//   - OutOfOrder: a page that is not the next one is not joined on
+//   - OtherDocument: a page of something else is not joined on
+//   - Cancelled: a caller who gave up gets an error rather than half a list
+func Test_connReadPages(t *testing.T) {
+	first := "<GLT>\n  <FL Name=\"A\"/>\n  <Footer No=\"1\" EOT=\"0\"/>\n</GLT>\n"
+
+	// Verify that a missing page costs its own rows and no others. This waits out
+	// the real allowance for a page, which is a second.
+	t.Run("NeverArrives", func(t *testing.T) {
+		c := newTestConn(&fakePort{})
+		doc, err := c.readPages(context.Background(), "GLT,FL", first)
+		if err != nil || doc != first {
+			t.Errorf("got %q, %v, want the first page as it was", doc, err)
+		}
+	})
+
+	// Verify that a gap in the numbering stops the joining.
+	t.Run("OutOfOrder", func(t *testing.T) {
+		c := newTestConn(&fakePort{chunks: []string{page(3, "1", "C")}})
+		doc, err := c.readPages(context.Background(), "GLT,FL", first)
+		if err != nil || doc != first {
+			t.Errorf("got %q, %v, want the first page as it was", doc, err)
+		}
+	})
+
+	// Verify that the right number on the wrong kind of document is not enough.
+	t.Run("OtherDocument", func(t *testing.T) {
+		c := newTestConn(&fakePort{chunks: []string{strings.ReplaceAll(page(2, "1", "C"), "GLT>", "MSI>")}})
+		doc, err := c.readPages(context.Background(), "GLT,FL", first)
+		if err != nil || doc != first {
+			t.Errorf("got %q, %v, want the first page as it was", doc, err)
+		}
+	})
+
+	// Verify that the caller's own deadline is an error.
+	t.Run("Cancelled", func(t *testing.T) {
+		c := newTestConn(&fakePort{})
+		if doc, err := c.readPages(deadCtx(t), "GLT,FL", first); err == nil {
+			t.Errorf("got %q, want an error", doc)
+		}
+	})
+}
+
 // Test_connReadResponse tests the conn readResponse method with 100% coverage.
 //
 // Coverage: 100% (3 test cases covering all branches)
@@ -557,6 +657,63 @@ func Test_connReadXML(t *testing.T) {
 	})
 }
 
+// Test_joinPage tests the joinPage function with 100% coverage.
+//
+// Coverage: 100% (2 test cases covering all branches)
+//
+// Test cases:
+//   - Attributes: a root carrying attributes is joined, and the first one kept
+//   - NoRoot: a page with no root element is refused
+func Test_joinPage(t *testing.T) {
+	doc := "<MSI Name=\"Select Channel\">\n  <MenuItem Index=\"0\" />\n  <Footer No=\"1\" EOT=\"0\"/>\n</MSI>\n"
+
+	// Verify that a menu, whose pages each repeat its title, has it once.
+	t.Run("Attributes", func(t *testing.T) {
+		got, ok := joinPage(doc, "<?xml version=\"1.0\"?>\n<MSI Name=\"Select Channel\">\n  <Footer No=\"2\" EOT=\"1\"/>\n</MSI>\n")
+		want := "<MSI Name=\"Select Channel\">\n  <MenuItem Index=\"0\" />\n  <Footer No=\"2\" EOT=\"1\"/>\n</MSI>\n"
+		if !ok || got != want {
+			t.Errorf("got %q, %t, want %q", got, ok, want)
+		}
+	})
+
+	// Verify that there has to be something to join.
+	t.Run("NoRoot", func(t *testing.T) {
+		if got, ok := joinPage(doc, "<?xml version=\"1.0\"?>\n"); ok {
+			t.Errorf("joined %q", got)
+		}
+	})
+}
+
+// Test_pageOf tests the pageOf function with 100% coverage.
+//
+// Coverage: 100% (1 test case covering all branches)
+//
+// Test cases:
+//   - Footers: the number and the marker are read, and a document without either
+//     is the whole answer
+func Test_pageOf(t *testing.T) {
+	// Verify every shape of ending the scanner has been seen to send, and one
+	// number too large to be a page.
+	t.Run("Footers", func(t *testing.T) {
+		for _, c := range []struct {
+			doc  string
+			page int
+			more bool
+		}{
+			{"<GLT/>", 0, false},
+			{"<Footer No=\"1\" EOT=\"1\"/>", 1, false},
+			{"<Footer No=\"4\" EOT=\"0\" />", 4, true},
+		} {
+			if page, more := pageOf(c.doc); page != c.page || more != c.more {
+				t.Errorf("%q gave %d, %t, want %d, %t", c.doc, page, more, c.page, c.more)
+			}
+		}
+		if _, more := pageOf("<Footer No=\"99999999999999999999\" EOT=\"0\"/>"); more {
+			t.Error("a page number that is not a number still promised another page")
+		}
+	})
+}
+
 // Test_rootElement tests the rootElement function with 100% coverage.
 //
 // Coverage: 100% (1 test case covering all branches)
@@ -646,4 +803,13 @@ func Test_connWrite(t *testing.T) {
 			t.Fatalf("got %v, want the command named", err)
 		}
 	})
+}
+
+// page renders one page of a favorites list answer the way the scanner sends it.
+func page(number int, last string, names ...string) string {
+	doc := "GLT,<XML>,\r<?xml version=\"1.0\"?>\r<GLT>\r"
+	for _, name := range names {
+		doc += "  <FL Name=\"" + name + "\"/>\r"
+	}
+	return doc + fmt.Sprintf("  <Footer No=\"%d\" EOT=\"%s\"/>\r</GLT>\r", number, last)
 }

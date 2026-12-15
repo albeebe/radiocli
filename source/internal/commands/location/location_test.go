@@ -1919,13 +1919,13 @@ func Test_setZip(t *testing.T) {
 		return app
 	}
 
-	// The text entry screen for the zip code, before and after it is typed.
+	// The text entry screen for the zip code, which is left the moment it is set.
 	entry := func(value string) string {
 		return `<MenuInfo Name="Zip Code" MenuType="TypeInput" Value="` + value + `">` +
 			`<MenuInput MaxLength="5" EnableKeys="0123456789."/></MenuInfo>`
 	}
 	outOfMenus := `<MenuInfo MenuType="TypeError"/>`
-	typed := map[string][]string{"MSI": {entry(""), entry("12345"), outOfMenus}}
+	entered := map[string][]string{"MSI": {entry(""), outOfMenus}}
 
 	// Verify that a location menu that cannot be reached is reported
 	t.Run("MenuError", func(t *testing.T) {
@@ -1982,7 +1982,7 @@ func Test_setZip(t *testing.T) {
 	t.Run("AwakenError", func(t *testing.T) {
 		conn := &stubConn{
 			screens: []string{setYourLocation, enterZipCode, countryUSA},
-			docs:    map[string][]string{"MSI": {entry(""), entry("12345"), outOfMenus}},
+			docs:    map[string][]string{"MSI": {entry(""), outOfMenus}},
 		}
 
 		if err := setZip(context.Background(), appWith(), device.New(conn), "12345"); err == nil {
@@ -1994,7 +1994,7 @@ func Test_setZip(t *testing.T) {
 	t.Run("PromptError", func(t *testing.T) {
 		conn := &stubConn{
 			screens: []string{setYourLocation, enterZipCode, countryUSA, "Scanning", outOfRange},
-			docs:    map[string][]string{"MSI": {entry(""), entry("12345"), outOfMenus}},
+			docs:    map[string][]string{"MSI": {entry(""), outOfMenus}},
 		}
 
 		err := setZip(context.Background(), appWith(), device.New(conn), "12345")
@@ -2010,7 +2010,7 @@ func Test_setZip(t *testing.T) {
 	t.Run("ReadyError", func(t *testing.T) {
 		conn := &stubConn{
 			screens: []string{setYourLocation, enterZipCode, countryUSA, "Scanning", "Scanning"},
-			docs:    map[string][]string{"MSI": {entry(""), entry("12345"), ""}},
+			docs:    map[string][]string{"MSI": {entry(""), ""}},
 		}
 
 		err := setZip(context.Background(), appWith(), device.New(conn), "12345")
@@ -2022,18 +2022,18 @@ func Test_setZip(t *testing.T) {
 		}
 	})
 
-	// Verify that the zip code is typed and the scanner returned to scanning
+	// Verify that the zip code is entered and the scanner returned to scanning
 	t.Run("Success", func(t *testing.T) {
 		conn := &stubConn{
 			screens: []string{setYourLocation, enterZipCode, countryUSA, "Scanning", "Scanning"},
-			docs:    typed,
+			docs:    entered,
 		}
 
 		if err := setZip(context.Background(), appWith(), device.New(conn), "12345"); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
-		if !strings.Contains(strings.Join(conn.sent, " "), "KEY,3,P") {
-			t.Errorf("expected the zip code to be typed, got: %v", conn.sent)
+		if !strings.Contains(strings.Join(conn.sent, " "), "MSV,,12345") {
+			t.Errorf("expected the zip code to be entered, got: %v", conn.sent)
 		}
 	})
 }

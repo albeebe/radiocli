@@ -423,18 +423,16 @@ readable mode was added beside it rather than in place of it.
 
 ## Long lists
 
-The scanner caps a list reply at roughly a kilobyte and offers no way to ask for
-the rest. On a scanner with a lot of favorites lists, the reply stops early and is marked `EOT="0"` to say
-there is more; repeating the request answers with the same first part.
+The scanner sends a long list in pages of roughly a kilobyte, one straight after
+another. `radiocli` reads all of them, so a scanner with a lot of favorites lists is
+reported in full and still takes a fraction of a second.
 
-`radiocli` used to hand that straight back, which reported a short list as though
-it were the whole thing. It no longer does. When the scanner admits it cut the
-list short, the missing names are read the slow way, off the scanner's own menus,
-which is the one reading that misses nothing. That costs several seconds and
-stops the scan, and it happens only when the scanner has said the list was short.
+Should a page go missing on the way, the names that were in it are read the slow
+way instead, off the scanner's own menus. That costs several seconds and stops
+the scan. It has not been seen to happen.
 
 Only the **names** come off the screen. Everything else about a favorites list lives
-in the list the scanner would not finish sending, so those columns are shown as
+in the page that went missing, so those columns are shown as
 `?`, which means "not read" and is a different thing from the `-` that means "the
 scanner says there is nothing here". A note on stderr says how many favorites lists that
 covers. Under `--output json` those entries carry `"partial": true` instead.

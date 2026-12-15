@@ -434,14 +434,9 @@ Reading is different. Most of a bank the scanner will report outright, in a
 single exchange, which is why the bare command is quick and does not interrupt
 anything. What it will not report is read the same way it is written.
 
-**The scanner's own list is not always complete.** It cuts the answer at about
-a kilobyte and marks it as unfinished, and nothing asks for the rest: repeating
-the command answers with the same first part, and a page number in the request
-is ignored. With the names this radio ships, nine of the ten banks fit and the
-tenth does not. Whatever the list leaves out is read by opening that bank's
-menu instead, so the answer is always all ten. How many that is depends on how
-long the names are, so a bank list full of long names takes longer to read than
-one left at the factory names.
+The scanner sends its list of banks in pages, and all ten arrive. Should a page
+go missing on the way, the banks that were in it are read by opening each one's
+menu instead, so the answer is always all ten.
 
 ## Errors
 

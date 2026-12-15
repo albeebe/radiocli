@@ -5,7 +5,7 @@
 package suite
 
 // This file runs late on purpose. Go runs tests in the order their files sort,
-// and everything in here types names into the scanner one character at a time,
+// and everything in here edits the scanner through its menus,
 // which is the slowest thing the suite does. Named to sort after the quick
 // tests so a run reports most of its answers early. See harness_test.go.
 
@@ -320,11 +320,9 @@ func TestChannelsDelete_SimilarNames(t *testing.T) {
 
 // longDepartmentChannels is how many channels the long department test builds.
 //
-// The protocol caps a list reply at roughly a kilobyte, and a CFREQ row runs to
-// something over a hundred bytes, so somewhere around seven of these come back
-// in one reply and the rest do not. Twelve is comfortably past that on the
-// firmware this was measured against, without paying for forty channels typed
-// one character at a time.
+// The scanner sends a list in pages of roughly a kilobyte, and a CFREQ row runs
+// to something over a hundred bytes, so a page holds around seven. Twelve is comfortably past that on the
+// firmware this was measured against, without paying for forty creates.
 const longDepartmentChannels = 12
 
 // TestChannels_LongDepartment checks that a department with more channels than
@@ -338,18 +336,15 @@ const longDepartmentChannels = 12
 // channels, and the only reason the other thirty-three were not created a
 // second time is that somebody cross-checked against a different command.
 //
-// The cause is the reply cap rather than anything about channels. The scanner
-// ends a long list early and marks the footer EOT="0", and there is no way to
-// ask for the second part, so the rest has to be read off the scanner's own
-// menus. See research/protocol.md.
+// The cause was reading only the first page of the scanner's answer. Every page
+// is read now. See research/protocol.md.
 //
-// A firmware with a larger cap would make this a weaker test rather than a
+// A firmware with larger pages would make this a weaker test rather than a
 // wrong one: the assertion is that the listing agrees with what was created,
-// which has to hold whether or not the reply was cut short.
+// which has to hold however many pages there were.
 //
 // It builds its own list because it deletes nothing and changes a lot, and it
-// is slow: twelve creates, each typing a name into the scanner one character at
-// a time.
+// is slow: twelve creates, each walking the menus.
 func TestChannels_LongDepartment(t *testing.T) {
 	needWrites(t)
 

@@ -5,7 +5,7 @@
 package suite
 
 // This file runs late on purpose. Go runs tests in the order their files sort,
-// and everything in here types names into the scanner one character at a time,
+// and everything in here edits the scanner through its menus,
 // which is the slowest thing the suite does. Named to sort after the quick
 // tests so a run reports most of its answers early. See harness_test.go.
 
@@ -197,9 +197,9 @@ func TestFavoritesGoto(t *testing.T) {
 // TestFavoritesRename renames a list and renames it back, on one the suite
 // created.
 //
-// Renaming types a name one character at a time, so a run interrupted halfway
-// leaves the list called something half typed. That is not a state to leave a
-// list somebody owns in, which is why this works on the suite's own.
+// A run interrupted between the two renames leaves the list called something
+// else. That is not a state to leave a list somebody owns in, which is why this
+// works on the suite's own.
 func TestFavoritesRename(t *testing.T) {
 	own := scratch(t)
 

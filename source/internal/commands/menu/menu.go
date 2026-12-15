@@ -12,13 +12,20 @@ package menu
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/albeebe/radiocli/internal/appcontext"
+	"github.com/albeebe/radiocli/internal/device"
 	"github.com/albeebe/radiocli/internal/menus"
 	"github.com/spf13/cobra"
 )
+
+// selectType is what the scanner calls a menu of entries to choose from, as
+// opposed to a screen that takes a value.
+const selectType = "TypeSelect"
 
 // New returns the menu command, with its subcommands attached, bound to app.
 //
@@ -161,23 +168,63 @@ func newSet(app *appcontext.App) *cobra.Command {
 	return &cobra.Command{
 		Use:   "set <value>",
 		Short: "Set the value of the menu item the scanner is on",
-		Long: "Set writes a value into the menu item the scanner is currently on, which is\n" +
-			"how a name or a number is entered without pressing a key per character.\n\n" +
-			"What counts as a valid value depends entirely on the item. The scanner\n" +
-			"refuses anything it will not take, so check with \"radiocli menu\" first that\n" +
-			"it is on the item you mean.",
+		Long: "Set answers the screen the scanner is currently on, and accepts the answer.\n\n" +
+			"On a screen that takes text or a number, the value is entered as it is given.\n" +
+			"On a menu, it chooses an entry, by its index or its name, as turning to the\n" +
+			"entry and pressing enter would. A bare number is always an index.\n\n" +
+			"Check with \"radiocli menu\" first that the scanner is where you mean.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := app.Device(cmd.Context())
 			if err != nil {
 				return err
 			}
-			if err := client.SetMenuValue(cmd.Context(), args[0]); err != nil {
+			value, err := resolve(cmd.Context(), client, args[0])
+			if err != nil {
+				return err
+			}
+			if err := client.SetMenuValue(cmd.Context(), value); err != nil {
 				return fmt.Errorf("setting the menu value to %q: %w", args[0], err)
 			}
 			return show(cmd.Context(), app)
 		},
 	}
+}
+
+// resolve turns what was typed into what the scanner needs to be sent.
+//
+// On a menu of entries that is the entry's index, and it matters that a name is
+// never sent in its place: the scanner answers OK to a name and chooses the
+// first entry. A scanner that says it is not in a menu may be on one of the few
+// it will not describe, where an index works and a name cannot be looked up.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner, showing the screen to answer
+//   - typed: the value as it was given
+//
+// Returns:
+//   - the value to send
+//   - error if the screen cannot be read, or is a menu with no such entry
+func resolve(ctx context.Context, client *device.Scanner, typed string) (string, error) {
+	info, err := client.MenuInfo(ctx)
+	if err != nil && !errors.Is(err, device.ErrNotInMenu) {
+		return "", fmt.Errorf("reading the menu: %w", err)
+	}
+	if err == nil && info.Type != selectType {
+		return typed, nil
+	}
+
+	if _, err := strconv.Atoi(typed); err == nil {
+		return typed, nil
+	}
+	for _, item := range info.Items {
+		if strings.EqualFold(strings.TrimSpace(item.Name), strings.TrimSpace(typed)) {
+			return item.Index, nil
+		}
+	}
+	return "", fmt.Errorf("no entry called %q is listed here: "+
+		"run \"radiocli menu\" for the entries, and choose one by its name or index", typed)
 }
 
 // show reads the menu the scanner is on and renders it.

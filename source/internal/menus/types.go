@@ -102,6 +102,10 @@ type Entry struct {
 	// when it is too long for the screen.
 	Name string `json:"name"`
 
+	// Full is the name with nothing cut off, when the scanner's listing gave it,
+	// and the same as Name when it did not.
+	Full string `json:"-"`
+
 	// Index is how the scanner names the thing behind the entry in other
 	// requests, empty when its listing never mentioned this row. A long menu
 	// has rows the listing leaves out, and nothing else on the screen carries

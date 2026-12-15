@@ -137,7 +137,7 @@ func Test_newBack(t *testing.T) {
 
 		sent := false
 		for _, command := range conn.sent {
-			if command == "MSB," {
+			if command == "MSB,," {
 				sent = true
 			}
 		}
@@ -201,7 +201,7 @@ func Test_newClose(t *testing.T) {
 
 		sent := false
 		for _, command := range conn.sent {
-			if command == "MSB,RETURN_PREVOUS_MODE" {
+			if command == "MSB,,RETURN_PREVOUS_MODE" {
 				sent = true
 			}
 		}
@@ -354,11 +354,12 @@ func Test_newOpen(t *testing.T) {
 
 // Test_newSet covers the subcommand that writes a menu item's value.
 //
-// Coverage: 100% (3 test cases covering every branch)
+// Coverage: 100% (4 test cases covering every branch)
 //
 // Test cases:
 //   - Success: the value is written and the menu is reported
 //   - NoDevice: a run with no scanner named is refused
+//   - NoEntry: an entry the menu does not have is never sent
 //   - Fails: a value the scanner will not take is reported
 func Test_newSet(t *testing.T) {
 	// Verify the value is written with the scanner's own set command
@@ -367,7 +368,11 @@ func Test_newSet(t *testing.T) {
 		app.Stdout = &bytes.Buffer{}
 		app.Stderr = &bytes.Buffer{}
 
+		reads := 0
 		conn := &stubConn{execXML: func(string) (string, error) {
+			if reads++; reads == 1 {
+				return `<MenuInfo Name="Edit Name" MenuType="TypeInput"/>`, nil
+			}
 			return `<MenuInfo MenuType="TypeError"/>`, nil
 		}}
 		app.SetDevice(device.New(conn))
@@ -379,7 +384,7 @@ func Test_newSet(t *testing.T) {
 
 		sent := false
 		for _, command := range conn.sent {
-			if command == "MSV,Fire Dispatch" {
+			if command == "MSV,,Fire Dispatch" {
 				sent = true
 			}
 		}
@@ -400,19 +405,100 @@ func Test_newSet(t *testing.T) {
 		}
 	})
 
+	// Verify a name the menu does not hold stops before anything is chosen
+	t.Run("NoEntry", func(t *testing.T) {
+		app := appcontext.New()
+		app.Stdout = &bytes.Buffer{}
+		app.Stderr = &bytes.Buffer{}
+		conn := &stubConn{execXML: func(string) (string, error) {
+			return `<MenuInfo MenuType="TypeSelect"><MenuItem Name="Off" Index="0"/></MenuInfo>`, nil
+		}}
+		app.SetDevice(device.New(conn))
+
+		cmd := newSet(app)
+		if err := cmd.RunE(cmd, []string{"On"}); err == nil {
+			t.Error("an entry that is not there was accepted")
+		}
+		for _, command := range conn.sent {
+			if strings.HasPrefix(command, "MSV") {
+				t.Errorf("the scanner was sent %q", command)
+			}
+		}
+	})
+
 	// Verify a value the scanner will not take is reported, quoting it
 	t.Run("Fails", func(t *testing.T) {
 		app := appcontext.New()
 		app.Stdout = &bytes.Buffer{}
 		app.Stderr = &bytes.Buffer{}
-		app.SetDevice(device.New(&stubConn{exec: func(string) (string, error) {
-			return "", errors.New("the scanner refused the value")
-		}}))
+		app.SetDevice(device.New(&stubConn{
+			exec: func(string) (string, error) {
+				return "", errors.New("the scanner refused the value")
+			},
+			execXML: func(string) (string, error) {
+				return `<MenuInfo Name="Edit Name" MenuType="TypeInput"/>`, nil
+			},
+		}))
 
 		cmd := newSet(app)
 		err := cmd.RunE(cmd, []string{"nope"})
 		if err == nil || !strings.Contains(err.Error(), `setting the menu value to "nope"`) {
 			t.Errorf("the subcommand reported %v, wanted the refused value", err)
+		}
+	})
+}
+
+// Test_resolve covers working out what to send for what was typed.
+//
+// Coverage: 100% (4 test cases covering every branch)
+//
+// Test cases:
+//   - Entry: an entry is sent as its index, however it was named
+//   - Text: a screen that takes text is given it untouched
+//   - Undescribed: a menu the scanner will not describe takes only an index
+//   - Fails: a screen that cannot be read is reported
+func Test_resolve(t *testing.T) {
+	// on returns a scanner answering a menu request with doc.
+	on := func(doc string) *device.Scanner {
+		return device.New(&stubConn{execXML: func(string) (string, error) { return doc, nil }})
+	}
+
+	// Verify names become indexes, which have gaps
+	t.Run("Entry", func(t *testing.T) {
+		client := on(`<MenuInfo MenuType="TypeSelect"><MenuItem Name="Aliceblue" Index="0"/><MenuItem Name="Black" Index="7"/></MenuInfo>`)
+		for typed, want := range map[string]string{"Black": "7", " black ": "7", "7": "7", "140": "140"} {
+			if got, err := resolve(context.Background(), client, typed); err != nil || got != want {
+				t.Errorf("%q became %q, %v, wanted %q", typed, got, err, want)
+			}
+		}
+	})
+
+	// Verify text is left as it was given
+	t.Run("Text", func(t *testing.T) {
+		client := on(`<MenuInfo MenuType="TypeInput"/>`)
+		if got, err := resolve(context.Background(), client, "GREEN BANK"); err != nil || got != "GREEN BANK" {
+			t.Errorf("got %q, %v", got, err)
+		}
+	})
+
+	// Verify a name is refused where it cannot be looked up
+	t.Run("Undescribed", func(t *testing.T) {
+		client := on(`<MenuInfo MenuType="TypeError"/>`)
+		if got, err := resolve(context.Background(), client, "1"); err != nil || got != "1" {
+			t.Errorf("got %q, %v", got, err)
+		}
+		if _, err := resolve(context.Background(), client, "Conv Discovery Results"); err == nil {
+			t.Error("a name was accepted with nothing to look it up in")
+		}
+	})
+
+	// Verify a screen that cannot be read is reported
+	t.Run("Fails", func(t *testing.T) {
+		client := device.New(&stubConn{execXML: func(string) (string, error) {
+			return "", errors.New("the port is gone")
+		}})
+		if _, err := resolve(context.Background(), client, "1"); err == nil {
+			t.Error("a screen that could not be read was not reported")
 		}
 	})
 }

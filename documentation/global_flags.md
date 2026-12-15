@@ -252,10 +252,9 @@ radiocli --wait 5m battery
 The command sits there until the port comes free or the duration runs out,
 whichever happens first, and reports the same refusal if it runs out.
 
-**Waiting is off by default because the wait can be long.** Anything that
-types a name spells it into the scanner one character at a time, so a
-`favorites rename` can hold the port for minutes, and a command that blocked
-silently for that long would be indistinguishable from one that had hung. A
+**Waiting is off by default because the wait can be long.** A
+[`discover`](commands/discover.md) sweep holds the port for five minutes unless
+told otherwise, and a command that blocked silently for that long would be indistinguishable from one that had hung. A
 script that can afford to queue asks for it; a person at a terminal finds out
 straight away.
 
@@ -360,6 +359,7 @@ Interrupting a command with Ctrl-C exits with status `1` and prints nothing.
 - [`battery`](commands/battery.md) — report the scanner's battery charge.
 - [`backup`](commands/backup.md) — copy the scanner's memory card to this computer. The only command that does not use the serial port, and the only one that works while the scanner is in mass storage mode.
 - [`colors`](commands/colors.md) — report the text and background color of every area of a screen layout, where each area sits on the screen, and change either color.
+- [`discover`](commands/discover.md): sweep a range of frequencies and list the ones in use.
 - [`display`](commands/display.md) — report whether the scanner draws its screen in color, and switch it between color and black and white.
 - [`channels`](commands/channels.md) — list the channels in a department, with the frequency or talkgroup each receives.
 - [`clock`](commands/clock.md) — report or correct the scanner's date and time.

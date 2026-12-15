@@ -183,6 +183,42 @@ func TestDepartments(t *testing.T) {
 	})
 }
 
+// TestDiscoverySessions tests the DiscoverySessions function with 100% coverage.
+//
+// Coverage: 100% (2 test cases covering all branches)
+//
+// Test cases:
+//   - Success: a document of sessions becomes the sessions it describes
+//   - ParseError: a malformed document is reported rather than ignored
+func TestDiscoverySessions(t *testing.T) {
+	// Verify that a session document, as an SDS150 writes it, is read
+	t.Run("Success", func(t *testing.T) {
+		sessions, err := DiscoverySessions(`<GLT>
+			<CNV_DISCOV Name="GREEN BANK" Lower=" 150.000000MHz" Upper=" 160.000000MHz" Mod="Auto" Step="Auto" Delay="2" Logging="All" CompareDB="On" Duration="30" TimeOutTimer="Off" AutoStore="Off" />
+			<CNV_DISCOV Name="CASS" Lower="   0.000000MHz" Upper="   0.000000MHz" CompareDB="Off" />
+		</GLT>`)
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+
+		want := []DiscoverySession{
+			{Name: "GREEN BANK", Lower: "150.000000MHz", Upper: "160.000000MHz",
+				Modulation: "Auto", Step: "Auto", TimeOut: "Off", ComparesDatabase: true},
+			{Name: "CASS", Lower: "0.000000MHz", Upper: "0.000000MHz"},
+		}
+		if len(sessions) != 2 || sessions[0] != want[0] || sessions[1] != want[1] {
+			t.Errorf("expected %+v, got %+v", want, sessions)
+		}
+	})
+
+	// Verify that a malformed document is reported as an error
+	t.Run("ParseError", func(t *testing.T) {
+		if _, err := DiscoverySessions(`<GLT><CNV_DISCOV/></BAD>`); err == nil {
+			t.Error("expected an error for a malformed document, got none")
+		}
+	})
+}
+
 // TestElements tests the Elements function with 100% coverage.
 //
 // Coverage: 100% (6 test cases covering all branches)
@@ -984,6 +1020,57 @@ func TestReadDepartments(t *testing.T) {
 		}}
 
 		if _, err := ReadDepartments(context.Background(), device.New(conn), "10"); err == nil {
+			t.Error("expected an error for a malformed answer, got none")
+		}
+	})
+}
+
+// TestReadDiscoverySessions tests the ReadDiscoverySessions function with 100% coverage.
+//
+// Coverage: 100% (3 test cases covering all branches)
+//
+// Test cases:
+//   - Success: the scanner's sessions are read and parsed
+//   - ListError: a failed exchange is reported
+//   - ParseError: a malformed answer is reported
+func TestReadDiscoverySessions(t *testing.T) {
+	// Verify that the scanner's sessions are read and parsed
+	t.Run("Success", func(t *testing.T) {
+		conn := &stubConn{exec: func(command string) (string, error) {
+			if command == "GLT,CNV_DISCOV" {
+				return `<GLT><CNV_DISCOV Name="GREEN BANK"/></GLT>`, nil
+			}
+			return "", errors.New("unexpected command: " + command)
+		}}
+
+		sessions, err := ReadDiscoverySessions(context.Background(), device.New(conn))
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		if len(sessions) != 1 || sessions[0].Name != "GREEN BANK" {
+			t.Errorf("expected the scanner's session, got %+v", sessions)
+		}
+	})
+
+	// Verify that a failed exchange is reported
+	t.Run("ListError", func(t *testing.T) {
+		conn := &stubConn{exec: func(command string) (string, error) {
+			return "", errors.New("the port is gone")
+		}}
+
+		_, err := ReadDiscoverySessions(context.Background(), device.New(conn))
+		if err == nil || !strings.Contains(err.Error(), "reading the discovery sessions") {
+			t.Errorf("expected the message to name what was being read, got: %v", err)
+		}
+	})
+
+	// Verify that a malformed answer is reported
+	t.Run("ParseError", func(t *testing.T) {
+		conn := &stubConn{exec: func(command string) (string, error) {
+			return `<GLT><CNV_DISCOV/></BAD>`, nil
+		}}
+
+		if _, err := ReadDiscoverySessions(context.Background(), device.New(conn)); err == nil {
 			t.Error("expected an error for a malformed answer, got none")
 		}
 	})

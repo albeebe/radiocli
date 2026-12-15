@@ -412,14 +412,7 @@ the color asked for, and presses enter, which is the whole of the write. Then it
 reopens the picker and reads it back, so a change that did not take is reported
 rather than assumed.
 
-**The knob is the only way to move a picker.** The protocol's own way of writing
-a value into a menu item is refused there, by name and by index:
-
-```
-error: setting the menu value to "Cyan": scanner rejected the command in its current mode: MSV,Cyan
-```
-
-So the walk steps one color at a time. The list wraps, so it goes whichever way
+The walk steps one color at a time. The list wraps, so it goes whichever way
 round is shorter and no color is more than 73 steps away. Setting one color
 takes about three to five seconds at the default pace, most of it those steps.
 

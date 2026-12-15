@@ -5,11 +5,16 @@
 // Package textinput types a value into one of the scanner's text entry
 // screens.
 //
-// The scanner has no command for this. Its own MSV command is refused on these
-// screens, and the character keys are refused too, so the only way text goes in
-// is the way a person does it: turn the knob to cycle the character under the
-// cursor, and press a key to move along. This package does that, working out
-// the presses from the value it is given.
+// The scanner takes the whole value in one command, so that is tried first. A
+// screen that refuses it is filled in the way a person does it: turn the knob
+// to cycle the character under the cursor, and press a key to move along. That
+// is far slower, and is kept for a screen or a firmware that does not take the
+// command.
+//
+// For a long time the slow way was the only way here. The command was being
+// sent without the empty field the protocol reserves ahead of the value, and
+// the scanner refuses that on every screen, which read as the command not
+// working on these ones.
 //
 // It is written against any text entry screen rather than any one of them,
 // because renaming a favorites list, a system, and a department are the same
@@ -18,6 +23,7 @@ package textinput
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -31,8 +37,10 @@ import (
 // caller's job, because every screen is reached differently. Nothing is pressed
 // if the value is already correct.
 //
-// Every character is verified after it is set, so a press the scanner missed is
-// caught where it happened rather than discovered at the end.
+// The scanner accepting the command is not proof of what it stored, and by then
+// the screen has gone and cannot be read. A caller that needs to know reads the
+// entry back by name afterwards. The slower way checks every character as it is
+// set, so a press the scanner missed is caught where it happened.
 //
 // Parameters:
 //   - ctx: context for cancellation and timeouts
@@ -57,15 +65,29 @@ func Set(ctx context.Context, client *device.Scanner, want string) error {
 		return err
 	}
 
+	// One command, which accepts the value and leaves the screen. Only a
+	// refusal is worth trying the other way for: anything else means the
+	// scanner could not be talked to, or took the value and has not answered,
+	// and typing at it again would land on whatever screen it went to.
+	current := strings.TrimRight(info.Value, " ")
+	if current != want {
+		err := client.SetMenuValue(ctx, want)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, device.ErrRejected) {
+			return fmt.Errorf("entering %q: %w", want, err)
+		}
+	}
+
 	// A screen that accepts only digits takes them from the number keys
 	// directly, where a screen that accepts letters ignores those keys entirely
 	// and has to be turned to each character with the knob. Which one this is
 	// can be told from the characters it says it accepts.
 	if typed(order) {
-		return typeDirect(ctx, client, strings.TrimRight(info.Value, " "), want)
+		return typeDirect(ctx, client, current, want)
 	}
 
-	current := strings.TrimRight(info.Value, " ")
 	if current == want {
 		// Still accept it, so the caller is left in the same place whether or
 		// not anything needed changing.
