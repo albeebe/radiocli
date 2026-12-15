@@ -758,12 +758,12 @@ func entries(rows []row, seen []listed) []Entry {
 
 	out := make([]Entry, 0, len(rows))
 	for _, r := range rows {
-		e := Entry{Name: r.text, Cut: r.cut}
+		e := Entry{Name: r.text, Full: r.text, Cut: r.cut}
 		for i, l := range seen {
 			if taken[i] || !matches(r, l.name) {
 				continue
 			}
-			e.Index = l.index
+			e.Full, e.Index = l.name, l.index
 			taken[i] = true
 			break
 		}

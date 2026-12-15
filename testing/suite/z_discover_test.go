@@ -69,9 +69,6 @@ func TestDiscover(t *testing.T) {
 
 // TestDiscover_Refused checks what cannot be swept. The last two are refused by
 // looking at the scanner, and the rest before it is asked anything.
-//
-// Keeping a sweep and resuming it is not tested here, because nothing in the tool
-// deletes a kept one and the suite leaves nothing behind.
 func TestDiscover_Refused(t *testing.T) {
 	needWrites(t)
 
@@ -87,9 +84,73 @@ func TestDiscover_Refused(t *testing.T) {
 	mustFail(t, "keeps its own range", "discover", "150-160", "--resume", "NO SUCH SWEEP")
 	mustFail(t, "keeps its own settings", "discover", "--resume", "NO SUCH SWEEP", "--step", "5")
 	mustFail(t, "to resume", "discover", "--resume", "NO SUCH SWEEP")
+	mustFail(t, "nothing called", "discover", "delete", "NO SUCH SWEEP", "--yes")
 	mustFail(t, "Out of Band", "discover", "5-160")
 
 	if inMenu(t) {
 		t.Error("a refused range left the scanner in its menus")
+	}
+}
+
+// discoverSaved is one entry of "discover list".
+type discoverSaved struct {
+	Name  string   `json:"name"`
+	Lower string   `json:"lower"`
+	Runs  []string `json:"runs"`
+}
+
+// TestDiscover_Kept checks the life of a sweep that is kept: it is listed, can be
+// carried on, is not deleted without being told to be, and then is.
+//
+// It deletes only the sweep it made, by the name that sweep reported.
+func TestDiscover_Kept(t *testing.T) {
+	needWrites(t)
+
+	t.Cleanup(func() { mustRun(t, "scan") })
+
+	var kept, resumed discoverReport
+	mustJSON(t, &kept, "discover", "162.3-162.6", "--for", "2s", "--keep")
+	if kept.Session == "" {
+		t.Fatal("a kept sweep did not say what it is called")
+	}
+	deleted := false
+	t.Cleanup(func() {
+		if !deleted {
+			mustRun(t, "discover", "delete", kept.Session, "--yes")
+		}
+	})
+
+	// stored returns how many runs the sweep has, or -1 when it is not there.
+	stored := func() int {
+		var all []discoverSaved
+		mustJSON(t, &all, "discover", "list")
+		for _, s := range all {
+			if s.Name == kept.Session {
+				return len(s.Runs)
+			}
+		}
+		return -1
+	}
+
+	if got := stored(); got != 1 {
+		t.Errorf("the kept sweep is listed with %d runs, wanted 1", got)
+	}
+	mustJSON(t, &resumed, "discover", "--resume", kept.Session, "--for", "2s")
+	if resumed.Lower != kept.Lower || resumed.Upper != kept.Upper {
+		t.Errorf("resumed %s to %s, wanted %s to %s", resumed.Lower, resumed.Upper, kept.Lower, kept.Upper)
+	}
+
+	mustFail(t, "pass --yes", "discover", "delete", kept.Session)
+	if got := stored(); got != 1 {
+		t.Errorf("after resuming and a refused delete there are %d runs, wanted 1", got)
+	}
+
+	mustRun(t, "discover", "delete", kept.Session, "--yes")
+	deleted = true
+	if got := stored(); got != -1 {
+		t.Errorf("the deleted sweep is still listed, with %d runs", got)
+	}
+	if inMenu(t) || holding(t) {
+		t.Error("the scanner was not returned to scanning")
 	}
 }

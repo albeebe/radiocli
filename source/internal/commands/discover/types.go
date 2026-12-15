@@ -147,6 +147,11 @@ var (
 // now tells the time. It is a var so the tests can say what time it is.
 var now = time.Now
 
+// runNumber matches what follows a session's name in the name of a run of it. A
+// run can be renamed on the scanner, so anything looser could take somebody's own
+// name for one.
+var runNumber = regexp.MustCompile(`^` + runSuffix + `\d+$`)
+
 // summaryRow matches one row of a run's summary, such as
 // " 31s   87hit 156.080000": time recorded, times heard, frequency. The time is
 // skipped, because it counts recorded audio and these sessions record none.
@@ -241,6 +246,22 @@ type report struct {
 	// Session is the name to resume the sweep by when it was left on the
 	// scanner, and is absent when it was deleted.
 	Session string `json:"session,omitempty"`
+}
+
+// saved is one session stored on the scanner with its runs, or a run whose
+// session is gone.
+type saved struct {
+	// Name is what to resume it or delete it by.
+	Name string `json:"name"`
+
+	// Lower and Upper are the ends of the range it sweeps. They are absent on a
+	// run whose session is gone, and on a session the scanner left out of its
+	// own list, because the scanner does not say.
+	Lower string `json:"lower,omitempty"`
+	Upper string `json:"upper,omitempty"`
+
+	// Runs are the runs it has made, by their full names.
+	Runs []string `json:"runs"`
 }
 
 // sweep is what was seen while a session ran.

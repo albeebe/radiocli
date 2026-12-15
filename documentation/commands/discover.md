@@ -18,8 +18,11 @@ scanner, named for the date and time, such as `RC 1215-114355`, and deletes the
 session and its results when it is done. If that deletion fails, the command says
 so and names the session. Your favorites lists are read, to say which
 frequencies you already have, and never changed. A sweep left there with `--keep`
-can be carried on later with `--resume`, and is not deleted. Nothing is recorded and nothing
-is written to your computer.
+can be carried on later with `--resume`, and stays until you delete it. Nothing
+is recorded and nothing is written to your computer.
+
+[`discover list`](#discover-list) shows the sweeps left on the scanner, and
+[`discover delete`](#discover-delete) removes one.
 
 It finds conventional channels. A trunked system shows up as the separate
 frequencies it transmits on, and nothing in the report says they belong
@@ -32,6 +35,8 @@ It needs a scanner, so name one with `--device`.
 ```
 radiocli discover <lower>-<upper> [flags]
 radiocli discover --resume <name> [--for <length>] [--new]
+radiocli discover list
+radiocli discover delete <name> --yes
 ```
 
 ## Parameters
@@ -226,6 +231,74 @@ Sweeping 225.100000MHz to 225.200000MHz for 2s. Press Ctrl-C to stop early.
 Nothing was heard.
 ```
 
+## `discover list`
+
+Shows every conventional discovery session stored on the scanner, including any
+made from its own menus. It changes nothing, but the runs can only be read from
+the scanner's menus, so **it stops the scanner scanning for a moment** and then
+returns it.
+
+```
+$ radiocli discover list
+NAME            LOWER          UPPER          RUNS
+RC 1215-134758  162.300000MHz  162.600000MHz  RC 1215-134758_RUN0001, RC 1215-134758_RUN0003
+RC 1215-134805  162.300000MHz  162.600000MHz  RC 1215-134805_RUN0002
+```
+
+| Column | Meaning |
+| ------ | ------- |
+| `NAME` | The session, or a run whose session is gone. Either is what `--resume` and `discover delete` take. |
+| `LOWER`, `UPPER` | The range it sweeps. `-` when the scanner did not give one: for a run whose session is gone, and for a session missing from the part of its list that was read. |
+| `RUNS` | The runs it has made. `-` when it has none. |
+
+A run renamed on the scanner no longer says which session it came from, so it is
+listed by itself.
+
+Under `--output json`, stdout holds an array, empty when there is nothing stored:
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `[].name` | string | As `NAME`. |
+| `[].lower` | string | The bottom of the range. Absent when not given. |
+| `[].upper` | string | The top of the range. Absent when not given. |
+| `[].runs` | array | The runs, by their full names. Empty when there are none. |
+
+With nothing stored, text output leaves stdout empty and says
+`The scanner holds no sweeps.` on stderr.
+
+## `discover delete`
+
+Deletes a session and every run of it. **It cannot be undone**, so it refuses
+without `--yes`:
+
+```
+$ radiocli discover delete "RC 1215-134758"
+error: deleting the discovery session "RC 1215-134758" removes it and its results from the scanner, and cannot be undone: pass --yes
+$ radiocli discover delete "RC 1215-134758" --yes
+deleted RC 1215-134758
+```
+
+| Parameter | Required | Default | Description |
+| --------- | -------- | ------- | ----------- |
+| `<name>` | Yes | none | The session or run, spelled in full and in the same case as `discover list` shows it. |
+| `--yes` | Yes | `false` | Go ahead and delete it. |
+
+Given the name of one run, it deletes that run and leaves the session and its
+other runs. It works on sessions you made from the scanner's menus as well as
+the ones `discover` made. Recordings made by a session are not looked for.
+
+It stops the scanner scanning while it works, and returns it afterwards. Should
+it fail partway, some of the runs may already be gone. `discover list` shows what
+is left.
+
+Under `--output json`, stdout holds one object:
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `action` | string | Always `deleted`. |
+| `kind` | string | `discovery session` or `discovery run`. |
+| `name` | string | What was deleted. |
+
 ## Output
 
 The report goes to stdout. Everything else goes to stderr: the line saying the
@@ -288,6 +361,9 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: nothing to resume: the scanner holds no discovery results` | No sweep was left on the scanner. | Start one with `--keep`. |
 | `error: no sweep called "<name>" to resume: the scanner holds <list>` | None has that name. | Use one of those listed. |
 | `error: "<name>" was swept more than once: name one of <list>` | The session has several runs. | Use one of those listed. |
+| `error: nothing called "<name>" is on the scanner: run "radiocli discover list" for the names` | `discover delete` was given a name that is not there. | Copy the name from `discover list`. |
+| `error: deleting the discovery session "<name>" removes it and its results from the scanner, and cannot be undone: pass --yes` | `discover delete` was run without `--yes`. For a run, the message names the run. | Pass `--yes` if you mean it. |
+| `error: the scanner still lists "<name>" after being told to delete it` | The deletion did not take. | Try again. |
 | `error: the scanner will not sweep to or from <frequency> MHz: the scanner answered "Out of Band Press Any Key"` | The scanner does not cover that frequency. | Choose a range it covers. |
 | `error: the scanner stopped answering during the sweep: <detail>` | Ten readings in a row failed. | Check the cable, then run [`scan`](scan.md). |
 | `error: <detail naming a menu entry>` | The scanner did not show a menu where it was expected. The session is deleted if it can be, and named on stderr if not. | Run [`scan`](scan.md), then try again. |

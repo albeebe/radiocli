@@ -56,7 +56,7 @@ import (
 //     output settings from
 //
 // Returns:
-//   - the "discover" command
+//   - the "discover" command, with its "delete" and "list" subcommands attached
 func New(app *appcontext.App) *cobra.Command {
 	var o options
 	var modulation, step, timeOut string
@@ -74,7 +74,8 @@ func New(app *appcontext.App) *cobra.Command {
 			"--keep is given. Your favorites lists are only read.\n\n" +
 			"A sweep left with --keep can be carried on later with --resume and the name\n" +
 			"it was given. It keeps the range and settings it was started with, so no\n" +
-			"range is given with it.\n\n" +
+			"range is given with it. \"discover list\" shows what is there and \"discover\n" +
+			"delete\" removes it.\n\n" +
 			"It finds conventional channels. A trunked system shows up as the separate\n" +
 			"frequencies it transmits on, with nothing to say they belong together.",
 		Args: cobra.MaximumNArgs(1),
@@ -125,6 +126,7 @@ func New(app *appcontext.App) *cobra.Command {
 	cmd.Flags().StringVar(&o.resume, "resume", "", "carry on the sweep left on the scanner under this name")
 	cmd.Flags().StringVar(&step, "step", auto, "distance between frequencies in kHz: "+offered(steps))
 	cmd.Flags().StringVar(&timeOut, "timeout", defaultTimeOut, "longest to stay on one signal: "+offered(timeOuts))
+	cmd.AddCommand(newDelete(app), newList(app))
 	return cmd
 }
 
@@ -336,7 +338,7 @@ func findRun(ctx context.Context, client *device.Scanner, name string) (string, 
 	}
 
 	// Read off the screen rather than from the listing, which can be cut short.
-	names, err := menus.Entries(ctx, client)
+	names, err := fullNames(ctx, client)
 	if err != nil {
 		return "", fmt.Errorf("reading the results: %w", err)
 	}
@@ -348,6 +350,30 @@ func findRun(ctx context.Context, client *device.Scanner, name string) (string, 
 	default:
 		return "", fmt.Errorf("%q was swept more than once: name one of %s", name, strings.Join(runs, ", "))
 	}
+}
+
+// fullNames reads every entry of the menu the scanner is on.
+//
+// The names are the scanner's whole ones where its listing gave them. The screen
+// shows only the first 22 characters, which two sweeps can share.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to read
+//
+// Returns:
+//   - the names, in menu order
+//   - error if the menu cannot be walked
+func fullNames(ctx context.Context, client *device.Scanner) ([]string, error) {
+	entries, err := menus.FullEntries(ctx, client)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Full)
+	}
+	return names, nil
 }
 
 // knownChannels reads the frequency of every channel the scanner is set up to
@@ -496,6 +522,33 @@ func offered(choices []choice) string {
 		typed = append(typed, c.typed)
 	}
 	return strings.Join(typed, ", ")
+}
+
+// openEntry opens an entry of the menu the scanner is on.
+//
+// It goes by the index the scanner lists the entry under, because turning the
+// knob to a name stops at the first one that looks like it on screen, and long
+// names are cut short there. The knob is only for an entry that is not listed.
+// The caller has to check the title of what opened either way.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to drive
+//   - name: the entry's whole name
+//
+// Returns:
+//   - error if the menu cannot be read, or the entry is not in it
+func openEntry(ctx context.Context, client *device.Scanner, name string) error {
+	info, err := client.MenuInfo(ctx)
+	if err != nil {
+		return err
+	}
+	for _, item := range info.Items {
+		if strings.TrimSpace(item.Name) == name && item.Index != "" {
+			return client.SetMenuValue(ctx, item.Index)
+		}
+	}
+	return menus.Select(ctx, client, name)
 }
 
 // opened waits for a menu to open, or for the notice the scanner shows in place
@@ -692,37 +745,10 @@ func remove(ctx context.Context, client *device.Scanner, session string) error {
 		return err
 	}
 
-	for {
-		name, err := toRun(ctx, client, session)
-		if err != nil {
-			return err
-		}
-		if name == "" {
-			break
-		}
-		if err := removeOpen(ctx, client, name, deleteRunEntry); err != nil {
-			return err
-		}
-	}
-
-	if err := toSessions(ctx, client); err != nil {
+	if err := removeRuns(ctx, client, session); err != nil {
 		return err
 	}
-	if err := menus.Select(ctx, client, session); err != nil {
-		return fmt.Errorf("looking for the session: %w", err)
-	}
-	if err := removeOpen(ctx, client, session, deleteSessionEntry); err != nil {
-		return err
-	}
-
-	found, _, err = stored(ctx, client, session)
-	if err != nil {
-		return err
-	}
-	if found != nil {
-		return fmt.Errorf("the scanner still lists it after being told to delete it")
-	}
-	return nil
+	return removeSession(ctx, client, session)
 }
 
 // removeOpen deletes the session or run whose menu is open, having checked the
@@ -753,6 +779,64 @@ func removeOpen(ctx context.Context, client *device.Scanner, name, entry string)
 	// at all, and that is as finished as any other.
 	if _, _, err := opened(ctx, client, noRunsNotice); err != nil && !errors.Is(err, device.ErrNotInMenu) {
 		return fmt.Errorf("deleting %q: %w", name, err)
+	}
+	return nil
+}
+
+// removeRuns deletes every run a name means, and leaves a session alone.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to delete them from
+//   - want: a session, which means every run of it, or one run
+//
+// Returns:
+//   - error if the menus cannot be walked, a screen is not the one expected, or
+//     a run is still there after being deleted
+func removeRuns(ctx context.Context, client *device.Scanner, want string) error {
+	last := ""
+	for {
+		name, err := toRun(ctx, client, want)
+		if err != nil || name == "" {
+			return err
+		}
+		if name == last {
+			return fmt.Errorf("the scanner still lists %q after being told to delete it", name)
+		}
+		if err := removeOpen(ctx, client, name, deleteRunEntry); err != nil {
+			return err
+		}
+		last = name
+	}
+}
+
+// removeSession deletes a session, and leaves its runs where they are.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to delete it from
+//   - session: the session's name
+//
+// Returns:
+//   - error if the menus cannot be walked, a screen is not the one expected, or
+//     the session is still there afterwards
+func removeSession(ctx context.Context, client *device.Scanner, session string) error {
+	if err := toSessions(ctx, client); err != nil {
+		return err
+	}
+	if err := openEntry(ctx, client, session); err != nil {
+		return fmt.Errorf("looking for the session: %w", err)
+	}
+	if err := removeOpen(ctx, client, session, deleteSessionEntry); err != nil {
+		return err
+	}
+
+	found, _, err := stored(ctx, client, session)
+	if err != nil {
+		return err
+	}
+	if found != nil {
+		return fmt.Errorf("the scanner still lists %q after being told to delete it", session)
 	}
 	return nil
 }
@@ -1022,7 +1106,8 @@ func run(ctx context.Context, app *appcontext.App, o options) error {
 func runsOf(names []string, name string) []string {
 	var runs []string
 	for _, n := range names {
-		if n == name || strings.HasPrefix(n, name+runSuffix) {
+		rest, belongs := strings.CutPrefix(n, name)
+		if belongs && (rest == "" || runNumber.MatchString(rest)) {
 			runs = append(runs, n)
 		}
 	}
@@ -1124,7 +1209,7 @@ func toRun(ctx context.Context, client *device.Scanner, want string) (string, er
 	runs := runsOf(names, want)
 	if len(runs) == 0 {
 		// The listing may have been cut short, and the screen never is.
-		if names, err = menus.Entries(ctx, client); err != nil {
+		if names, err = fullNames(ctx, client); err != nil {
 			return "", fmt.Errorf("reading the results: %w", err)
 		}
 		if runs = runsOf(names, want); len(runs) == 0 {
@@ -1132,7 +1217,7 @@ func toRun(ctx context.Context, client *device.Scanner, want string) (string, er
 		}
 	}
 
-	if err := menus.Select(ctx, client, runs[0]); err != nil {
+	if err := openEntry(ctx, client, runs[0]); err != nil {
 		return "", fmt.Errorf("opening the results: %w", err)
 	}
 	return runs[0], awaitTitle(ctx, client, runs[0])

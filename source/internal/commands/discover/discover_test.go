@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -163,9 +164,12 @@ func (r *radio) reply(command string) string {
 	return ""
 }
 
-// accept takes a value on a text entry screen.
+// accept takes a value on a text entry screen, or an index on a list.
 func (r *radio) accept(value string) {
 	switch r.screen {
+	case "sessions", "runs":
+		r.cursor, _ = strconv.Atoi(value)
+		r.enter()
 	case "name":
 		r.sessions = append(r.sessions, value)
 		r.open = value
@@ -192,7 +196,12 @@ func (r *radio) display() string {
 	if len(rows) == 0 {
 		return " ,"
 	}
-	return rows[r.cursor] + "," + strings.Repeat("*", len(rows[r.cursor]))
+	row := rows[r.cursor]
+	if len(row) > 24 {
+		// The marks the scanner leaves on a name too long for the screen.
+		row = row[:22] + "\x06\x07"
+	}
+	return row + "," + strings.Repeat("*", len(row))
 }
 
 // enter presses the row the knob is on.
@@ -1208,12 +1217,14 @@ func Test_pause(t *testing.T) {
 
 // Test_remove covers deleting a session and its runs.
 //
-// Coverage: 100% (4 test cases, the last failing at every command in turn)
+// Coverage: 100% (6 test cases, the last failing at every command in turn)
 //
 // Test cases:
 //   - Removes: the session and all its runs go, and nobody else's
 //   - NothingThere: a session that was never made is not a failure
 //   - Survives: a session still listed afterwards is reported
+//   - RunSurvives: a run that will not go is reported rather than retried for ever
+//   - LongNames: names the screen cuts to the same thing are told apart
 //   - Interrupted: a port lost at any point is reported
 func Test_remove(t *testing.T) {
 	quick(t)
@@ -1259,8 +1270,41 @@ func Test_remove(t *testing.T) {
 			return "", nil, false
 		}
 		err := remove(context.Background(), connect(t, r), session)
-		if err == nil || !strings.Contains(err.Error(), "still lists it") {
+		if err == nil || !strings.Contains(err.Error(), "still lists") {
 			t.Errorf("expected the survivor to be reported, got: %v", err)
+		}
+	})
+
+	// Verify a run that will not go does not keep it trying for ever
+	t.Run("RunSurvives", func(t *testing.T) {
+		r := full()
+		r.before = func(command string) (string, error, bool) {
+			if command == "KEY,E,P" && r.screen == "deleterun" {
+				r.show("review")
+				return "", nil, true
+			}
+			return "", nil, false
+		}
+		err := remove(context.Background(), connect(t, r), session)
+		if err == nil || !strings.Contains(err.Error(), "still lists") {
+			t.Errorf("expected the survivor to be reported, got: %v", err)
+		}
+		if len(r.sessions) != 2 {
+			t.Errorf("the session went while its run stayed: %v", r.sessions)
+		}
+	})
+
+	// Verify names that look the same on screen are told apart
+	t.Run("LongNames", func(t *testing.T) {
+		const one, two = "POCAHONTAS COUNTY SHERIFF 001", "POCAHONTAS COUNTY SHERIFF 002"
+		r := newRadio()
+		r.sessions = []string{one, two}
+		r.runs = []string{one + "_RUN0001", two + "_RUN0002"}
+		if err := remove(context.Background(), connect(t, r), two); err != nil {
+			t.Fatalf("remove: %v", err)
+		}
+		if !reflect.DeepEqual(r.sessions, []string{one}) || !reflect.DeepEqual(r.runs, []string{one + "_RUN0001"}) {
+			t.Errorf("left %v and %v", r.sessions, r.runs)
 		}
 	})
 
@@ -1850,10 +1894,10 @@ func Test_run(t *testing.T) {
 func Test_runsOf(t *testing.T) {
 	// Verify a run of another session is never taken for this one's
 	t.Run("Picks", func(t *testing.T) {
-		names := []string{"MINE_RUN0001", session + "_RUN0002", session + "_RUN0003"}
+		names := []string{"MINE_RUN0001", session + "_RUN0002", session + "_RUN0003", session + "_RUN KEEP"}
 		for name, want := range map[string][]string{
-			session:              names[1:],
-			session + "_RUN0003": names[2:],
+			session:              names[1:3],
+			session + "_RUN0003": names[2:3],
 			"RC":                 nil,
 		} {
 			if got := runsOf(names, name); len(got) != len(want) || (len(want) > 0 && !reflect.DeepEqual(got, want)) {

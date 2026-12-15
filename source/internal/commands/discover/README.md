@@ -27,6 +27,10 @@ radiocli --device $SDS discover 150-160 --for 1h --keep
 # Carry that session on another day, showing only what is not programmed yet.
 radiocli --device $SDS discover --resume "RC 1215-134210" --new
 
+# See what is stored, and delete it once it is done with.
+radiocli --device $SDS discover list
+radiocli --device $SDS discover delete "RC 1215-134210" --yes
+
 # The same answer for a script.
 radiocli --device $SDS discover 150-160 -o json
 ```

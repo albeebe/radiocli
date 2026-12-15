@@ -210,6 +210,8 @@ radiocli discover 150-160 --for 1h                # catches quiet ones    (write
 radiocli discover 450-470 --new                   # only what you lack    (writes)
 radiocli discover 150-160 --keep                  # leave it to carry on  (writes)
 radiocli discover --resume "RC 1215-134210"       # carry it on           (writes)
+radiocli discover list                            # what was left there
+radiocli discover delete "RC 1215-134210" --yes   # and remove it         (writes)
 ```
 
 `discover` sweeps the range and lists every frequency it heard, busiest first.
