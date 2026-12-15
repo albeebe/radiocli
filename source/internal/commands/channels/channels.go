@@ -260,7 +260,11 @@ func ask(ctx context.Context, client *device.Scanner, index string, namesOnly bo
 // rather than doubling what is there. Somebody who means the duplicate says so
 // with --allow-duplicate.
 //
-// A screen with no such prompt on it is the ordinary case and costs one read.
+// The scanner can also refuse the entry outright, with a reason and "Press Any
+// Key". Nothing exists then, so that is reported in the scanner's own words and
+// the menus are left.
+//
+// A screen with neither on it is the ordinary case and costs one read.
 //
 // Parameters:
 //   - ctx: context for cancellation and timeouts
@@ -270,8 +274,9 @@ func ask(ctx context.Context, client *device.Scanner, index string, namesOnly bo
 //   - address: what the channel was to receive, for the error message
 //
 // Returns:
-//   - error if the screen cannot be read, if either key press fails, or if the
-//     prompt was there and the duplicate was not asked for
+//   - error if the screen cannot be read, if the scanner refused what was
+//     entered, if either key press fails, or if the prompt was there and the
+//     duplicate was not asked for
 func accepted(ctx context.Context, client *device.Scanner, allow bool, department, address string) error {
 	d, err := client.Display(ctx)
 	if err != nil {
@@ -279,12 +284,23 @@ func accepted(ctx context.Context, client *device.Scanner, allow bool, departmen
 			"Run \"radiocli scan\"", address, err)
 	}
 
-	asking := false
+	asking, refused := false, false
+	var reason []string
 	for _, l := range d.Lines {
-		if strings.Contains(strings.ToLower(l.Text), strings.ToLower(existsPrompt)) {
+		text := strings.TrimSpace(l.Text)
+		switch {
+		case strings.Contains(strings.ToLower(text), strings.ToLower(existsPrompt)):
 			asking = true
-			break
+		case strings.Contains(strings.ToLower(text), strings.ToLower(refusedPrompt)):
+			refused = true
+		case text != "":
+			reason = append(reason, text)
 		}
+	}
+	if refused {
+		menus.Leave(ctx, client)
+		return fmt.Errorf("the scanner refused %s, saying %q: nothing was created",
+			address, strings.Join(reason, " "))
 	}
 	if !asking {
 		return nil

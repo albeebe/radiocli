@@ -414,7 +414,8 @@ rather than assumed.
 
 The walk steps one color at a time. The list wraps, so it goes whichever way
 round is shorter and no color is more than 73 steps away. Setting one color
-takes about three to five seconds at the default pace, most of it those steps.
+takes a little over a second at the default pace, most of it getting through the
+menus rather than those steps.
 
 If the command fails part way through, the scanner may be left inside a menu.
 Run [`scan`](scan.md) to return it to scanning.
@@ -645,7 +646,7 @@ only ever be something else to go stale.
 | `--cache` | milliseconds | no |
 | `--verify-palette` | about seven seconds | yes |
 | `--verify-positions` | about ten seconds | yes |
-| `colors set` | three to five seconds | yes |
+| `colors set` | a little over a second | yes |
 | the full read | about thirty seconds | yes |
 | `--all` | about three minutes | yes |
 

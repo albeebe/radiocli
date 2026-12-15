@@ -252,9 +252,19 @@ being sent without its empty reserved field.
 ```
 
 So a picker can be set in one command, given the color's place in the list, and
-must never be given a name. The tool does not do this yet: it turns the knob one
-color at a time, which is why setting a color takes seconds. The ring wrapping
-caps that at 73 steps, not 146.
+must never be given a name. It stores the color and closes the picker at once,
+with no enter after it. `MSB` sent next goes up from the area, not the picker.
+
+The tool still turns the knob, because the difference is small. Timed on
+2026-12-15, twelve runs of `colors set` each way:
+
+| Change | Knob | Index |
+| ------ | ---- | ----- |
+| White and Yellow, close together | 1.09s | 1.07s |
+| White and Lightpink, nearly opposite | 1.35s | 1.07s |
+
+Most of the time is the walk to the area. The ring wrapping caps the knob at 73
+steps, not 146, so the second row is close to the worst case.
 
 ## `MSI` lists every color, in pages
 

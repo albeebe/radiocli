@@ -43,6 +43,12 @@ const (
 // the entry screen this command has just committed.
 const existsPrompt = "Exists"
 
+// refusedPrompt is what the scanner puts under its reason when it will not take
+// what was entered: "Bad TGID" for a talkgroup in the wrong form, "Out of Band"
+// for a frequency it cannot receive. The reason is quoted rather than matched,
+// so a firmware with another one is still reported.
+const refusedPrompt = "Press Any Key"
+
 // talkgroupPrefix marks the positional argument as a talkgroup rather than a
 // frequency. It is the same spelling the scanner uses when it reports one.
 const talkgroupPrefix = "TGID:"
