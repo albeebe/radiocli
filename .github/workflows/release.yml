@@ -4,6 +4,9 @@
 #   git tag v1.0.0
 #   git push origin v1.0.0
 #
+# The notes come from release-notes/<tag>.md in the tagged commit, and nothing is
+# built or published without that file. See contributing/WRITING_RELEASE_NOTES.md.
+#
 # Each platform builds on its own native runner because the audio command needs
 # cgo (see internal/audioin). The Mac binary is universal, one file that runs on
 # both Apple Silicon and Intel. Linux additionally cross-compiles an arm64 build
@@ -20,7 +23,23 @@ permissions:
   contents: write
 
 jobs:
+  # First, and on its own, so a tag with no notes fails in seconds rather than
+  # after every platform has built.
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require release notes
+        run: |
+          NOTES="release-notes/${GITHUB_REF_NAME}.md"
+          if ! grep -q '[^[:space:]]' "$NOTES" 2>/dev/null; then
+            echo "::error::$NOTES is missing or empty. Write it as contributing/WRITING_RELEASE_NOTES.md says, merge it, then move the tag to that commit."
+            exit 1
+          fi
+
   build:
+    needs: notes
     strategy:
       matrix:
         include:
@@ -120,4 +139,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* \
             --title "$GITHUB_REF_NAME" \
-            --generate-notes
+            --notes-file "release-notes/${GITHUB_REF_NAME}.md"
