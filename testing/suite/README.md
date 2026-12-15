@@ -57,7 +57,7 @@ it.
 
 Files beginning `a_` run first and hold the root command's own tests, so they
 draw at the top of the tree. Files beginning `z_` run last and are the slow ones,
-which is everything that types a name into the scanner one key press at a time.
+which is everything that creates or changes something by walking its menus.
 
 The full picture, including what a run does to your radio and how it puts it
 back, is in [../README.md](../README.md).

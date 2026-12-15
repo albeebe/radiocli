@@ -164,9 +164,8 @@ func newRename(app *appcontext.App) *cobra.Command {
 			"channel alone would not say which.\n\n" +
 			"The scanner has no command for this, so it is done the way a person would: the\n" +
 			"department's channel list is walked to the channel, its Edit Name screen is\n" +
-			"selected, and the name is typed there by turning the knob to each character in\n" +
-			"turn. Every character is checked after it is set.\n\n" +
-			"Nothing is saved until the whole name is typed, so an interrupted rename leaves\n" +
+			"selected, and the whole name is sent there at once.\n\n" +
+			"Nothing is saved until the whole name is in, so an interrupted rename leaves\n" +
 			"the old name untouched. Renaming is the only way to correct a name: the channel\n" +
 			"keeps its frequency and its settings, which deleting and recreating it would\n" +
 			"lose.\n\n" +

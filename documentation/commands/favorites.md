@@ -47,7 +47,7 @@ the [global flags](../global_flags.md).
 
 `--pace` has no effect on the bare command, which presses no keys. It matters a
 great deal to `goto`, `rename` and `scan`, which press one for every step
-through the menus and every character typed.
+through the menus.
 
 ## Examples
 
@@ -201,21 +201,14 @@ $ radiocli favorites rename "PUBLIC SAFETY" "GREENDALE ST 00000"
 GREENDALE ST 00000
 ```
 
-The scanner has no command for this. `rename` walks to the list exactly as
-`goto` does, selects `Rename`, and types the new name the only way the scanner
-allows: by turning the knob to cycle the character under the cursor and pressing
-a key to move along. Each character is read back after it is set, so a press the
-scanner missed is caught where it happened.
+The scanner has no single command for this. `rename` walks to the list the same
+way `goto` does, selects `Rename`, and sends the whole name at once. It takes
+about a second.
 
-The work is proportional to how much of the name changes, not how long it is.
-Characters that already match are stepped over for the cost of one press, and
-each one that does not is routed the short way round the cycle, forwards or
-backwards, never more than 47 presses. A character being set to a space is one
-press rather than a journey.
-
-At the default pace a substantial rename takes a few seconds. At `--pace slow`
-the same edit takes minutes, which is occasionally what you want in order to
-watch it happen on the scanner.
+Should the scanner refuse the name sent that way, it is entered the way a person
+would: turning the knob to cycle the character under the cursor and pressing a
+key to move along. Each character is read back after it is set. That is slower,
+and has not been needed on the firmware this was tested on.
 
 The name may hold anything in the scanner's character set, which includes
 lowercase, digits, punctuation and spaces, up to the length the screen reports.
@@ -232,7 +225,7 @@ The scanner is still on the entry screen and nothing has been saved. Run "radioc
 The character quoted is a byte rather than the letter, because the scanner
 works in single bytes and anything outside ASCII arrives as more than one.
 
-**Nothing is saved until the whole name is typed.** Leaving the entry screen
+**Nothing is saved until the whole name is in.** Leaving the entry screen
 discards, so a rename that fails partway, or that you interrupt, leaves the old
 name untouched. The error says so explicitly rather than leaving you to wonder.
 

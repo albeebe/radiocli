@@ -19,7 +19,7 @@ import (
 	"github.com/albeebe/radiocli/internal/catalog"    // the XML the scanner answers lists with
 	"github.com/albeebe/radiocli/internal/menus"      // reading and rendering a menu
 	"github.com/albeebe/radiocli/internal/navigate"   // walking to where memory lives
-	"github.com/albeebe/radiocli/internal/textinput"  // typing a value, one key at a time
+	"github.com/albeebe/radiocli/internal/textinput"  // filling in a text entry screen
 	"github.com/albeebe/radiocli/internal/appcontext" // the value every command is handed
 	"github.com/albeebe/radiocli/internal/commands"   // one package per command
 )

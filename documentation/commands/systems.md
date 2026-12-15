@@ -94,8 +94,7 @@ either case. [`scanning systems`](scanning.md) is how the database gets read.
 - `--output` selects whether the systems are printed as a table or as JSON.
 
 `--pace` has no effect on the bare command or on `goto`, neither of which
-presses a key. It matters to `rename`, which presses one for every character
-typed.
+presses a key. `new`, `rename` and `delete` press a few to get through the menus.
 
 ## Examples
 
@@ -175,10 +174,9 @@ $ radiocli systems rename "GREENDALE ST" "PUBLIC SAFETY"
 PUBLIC SAFETY
 ```
 
-It opens the system's menu, selects `Edit Name`, and types the new name by
-turning the knob to each character in turn, checking every one after it is set.
+It opens the system's menu, selects `Edit Name`, and sends the whole name at once.
 This is the same machinery as [`favorites rename`](favorites.md), and the notes
-there about routing, cost, and what happens on failure apply here too.
+there about what happens when the scanner refuses a name apply here too.
 
 It is quicker than renaming a favorites list, because reaching a system's menu
 is a single exchange rather than a walk.
@@ -192,7 +190,7 @@ $ radiocli systems rename "PUBLIC SAFETY" "PUBLIC SAFETY"
 That system is already called "PUBLIC SAFETY".
 ```
 
-**Nothing is saved until the whole name is typed**, so an interrupted rename
+**Nothing is saved until the whole name is in**, so an interrupted rename
 leaves the old name untouched.
 
 **This stops the scanner scanning**, and returns it to scanning when it is done.

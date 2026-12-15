@@ -42,8 +42,9 @@ type Element map[string]string
 // package that reads a list may return it, and a caller that ignores it reports
 // a short list as though it were the whole thing. That was a real bug: forty
 // channels were created, seven were listed back, and nothing anywhere said the
-// other thirty-three had been left out, back when only the first page was read. Use navigate to read a list that has to
-// be complete, which fills in what was cut by walking the scanner's menus.
+// other thirty-three had been left out, back when only the first page was read.
+// Use navigate to read a list that has to be complete, which fills in what was
+// cut by walking the scanner's menus.
 var ErrIncomplete = errors.New("the scanner cut the list short")
 
 // BuiltInSource returns the scanner's name for the built-in scan source an
@@ -513,8 +514,7 @@ func ReadChannels(ctx context.Context, client *device.Scanner, department string
 //
 // Returns:
 //   - the scanner's custom search banks
-//   - ErrIncomplete alongside those rows if the scanner cut the list short,
-//     which it does at nine banks with the names it ships
+//   - ErrIncomplete alongside those rows if the scanner cut the list short
 //   - error if the exchange fails or the answer cannot be read
 func ReadCustomSearchBanks(ctx context.Context, client *device.Scanner) ([]CustomSearchBank, error) {
 	doc, err := client.List(ctx, device.ListCustomSearchBanks)

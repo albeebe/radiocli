@@ -200,11 +200,9 @@ The frequency is written in megahertz, which is the unit the scanner's own
 screen asks for. Unlike [`tune`](tune.md), no unit suffix is accepted here,
 because the screen accepts only digits and a decimal point.
 
-Those screens are also the one place in this tool where text is typed rather
-than dialled. A name screen ignores the number keys entirely and has to be
-turned to each character with the knob; a number screen takes the digits
-directly. Which is which is decided from the characters each screen says it
-accepts. The talkgroup screen also accepts `-`, which separates the halves of a
+The address and the name are each sent whole, in one command. Should the scanner
+refuse one, a number is entered with the digit keys and a name by turning the
+knob to each character, which is slower. The talkgroup screen also accepts `-`, which separates the halves of a
 Motorola or EDACS talkgroup, and `i`, which marks an I-call. Neither can be sent
 from here, because the keys that produce them have not been found, so a
 talkgroup needing either has to be entered on the scanner itself.
@@ -319,9 +317,8 @@ be corrected by deleting the channel and creating it again, but that loses the
 frequency and every per-channel setting with it: the tone, the modulation, the
 alert color, the audio type. `rename` touches only the name.
 
-**Nothing is saved until the whole name is typed.** The name screen has to be
-turned to each character with the knob, the same as everywhere else in this
-tool, and leaving it partway discards. An interrupted rename leaves the old
+**Nothing is saved until the whole name is in.** It is sent in one command, and
+leaving the name screen before that discards. An interrupted rename leaves the old
 name untouched rather than a half-typed one.
 
 **A channel the department does not hold is refused**, and the refusal lists

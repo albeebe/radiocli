@@ -286,9 +286,9 @@ const maxData = 8 * 1024
 // maxLeaseTTL is the longest lease anybody may ask for.
 //
 // A lease stops every other caller, so the ceiling is what stops one client's
-// mistake from being everybody's problem. It is generous because a macro that
-// renames a favorites list types it one character at a time, reading the screen
-// back after each, which is genuinely slow.
+// mistake from being everybody's problem. It is generous because a macro can
+// hold several commands, and some of them walk menus for minutes, such as
+// reading the colors of every layout.
 const maxLeaseTTL = 5 * time.Minute
 
 // maxRequest is the longest single message accepted from a client. Requests are

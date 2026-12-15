@@ -303,6 +303,18 @@ Changing a session's step and modulation and then resuming one of its runs
 changes nothing: the run carries on with the old ones. A new run of the session
 uses the new ones. The live hit count does carry over when a run is resumed.
 
+### Two long names can look the same on screen
+
+*2026-12-15*
+
+A menu row holds 24 characters, and a longer name is drawn as its first 22 and an
+ellipsis. A discovery session's name can be 32 and a run adds `_RUN0001` to that,
+so two sessions alike in their first 22 characters are the same row twice.
+
+`MSI` gives both in full, with an index each. Turning the knob to a name stops at
+the first row that could be it, so a long name has to be opened by index, and the
+title of what opened checked before anything is deleted.
+
 ### Deleting a discovery session leaves its runs
 
 *2026-12-15*

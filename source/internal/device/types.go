@@ -411,8 +411,7 @@ const (
 	//
 	// It is the default, because everything in this tool that presses a run of
 	// keys checks the result of each one: a walk through the menus reads which
-	// entry is highlighted before it presses again, and typing a name reads
-	// each character back. A press the scanner drops is noticed and repeated
+	// entry is highlighted before it presses again. A press the scanner drops is noticed and repeated
 	// rather than silently lost.
 	//
 	// Anything that presses keys without checking should choose a slower pace
