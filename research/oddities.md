@@ -270,20 +270,41 @@ a second create on the same frequency, N, and the department still holds one
 channel. The stray came from the timeout, not from the prompt. The end to end
 suite checks it, in `TestChannelsNew_DuplicateFrequency`.
 
-### `MSV` is refused inside a color picker
+### `MSV` takes a name for the number zero
 
-*2026-08-05*
+*2026-12-15*
 
-The protocol's own way of writing a value into the menu item the scanner is on
-does not work in a picker, by name or by index:
+Writing a value into a select menu wants the entry's index. Given a name it
+answers `OK` and chooses entry 0. A color picker on `Black` was sent
+`MSV,,Black` and stored `Aliceblue`.
 
-```
--> MSV,Cyan   <- rejected in its current mode
--> MSV,22     <- rejected in its current mode
-```
+An earlier version of this file said `MSV` was refused inside a picker. It was
+refused everywhere, because it was being sent without its empty reserved field.
 
-So the knob is the only way to move a picker, one color at a time. That is the
-single biggest cost in setting a color, and it is not avoidable.
+### Discovery calls itself a scan
+
+*2026-12-15*
+
+While a discovery session runs, the mode field reads `Scan Mode`, the same as an
+ordinary scan, though the favorites lists are not being touched. Only the screen
+name, `discovery_conventional`, says otherwise.
+
+### A discovery run counts recordings, not airtime
+
+*2026-12-15*
+
+The time beside each frequency in a run's results is audio recorded. It stops at
+the session's `Set Record Duration`, 30 seconds unless changed, and is `0s` for
+everything when that is `None`. A weather broadcast listened to for two minutes
+was logged as 30 seconds.
+
+### Deleting a discovery session leaves its runs
+
+*2026-12-15*
+
+The runs stay under Review Discovery, named after a session that is gone, and
+have to be deleted one by one. Their numbers count every run on the scanner
+rather than that session's, so a session's first run can be `_RUN0004`.
 
 ### Nothing in a reply says who asked
 

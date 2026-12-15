@@ -74,6 +74,7 @@ var All = [][]string{
 	{"departments", "new"},
 	{"departments", "rename"},
 	{"devices"},
+	{"discover"},
 	{"display"},
 	{"display", "mode"},
 	{"favorites"},

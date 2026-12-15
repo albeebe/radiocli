@@ -774,6 +774,9 @@ Sending a channel index of all ones (`0xFFFFFFFF`) starts scanning from the top
 channel, which is the reliable way to say "just start scanning" without knowing
 where the radio currently is. That is what releases a hold.
 
+`CDIS_MODE` takes the session's name as it was typed and starts it, from
+scanning. `JPM,SCN_MODE,` with an empty index ends it. Both checked 2026-12-15.
+
 If a temporary clock has been set, both discovery mode and weather alert mode
 refuse.
 
@@ -868,6 +871,11 @@ Menus that can be opened by name:
 There is no id for Display Options, so that entire menu, including everything
 about color, can only be reached by pressing keys.
 
+**The reserved field has to be sent, empty.** `MSB,,` goes up a level and
+`MSV,,Cyan` sets a value. `MSB,` and `MSV,Cyan`, with the field left out, are
+answered `ERR` on every screen. This tool sent them that way until 2026-12-15,
+and the refusals were written up here as the scanner's doing.
+
 Going back takes either an empty level, meaning one step, or a value meaning
 leave the menus entirely. That value is misspelled in the specification, and
 the radio accepts the misspelling. Anything talking to the radio has to
@@ -903,15 +911,23 @@ positions in a long menu has to count them there.
 The set command takes either the index of an item in a select menu or the text
 for an input menu, with the usual comma-to-tab rule.
 
-It is refused inside a color picker, by name and by index alike:
-
 ```
-->  MSV,Cyan   <- rejected in its current mode
-->  MSV,22     <- rejected in its current mode
+->  MSV,,9             choose entry 9 of a select menu, as turning to it and pressing enter would
+->  MSV,,GREEN BANK    put text into an input menu and accept it
 ```
 
-So the knob is the only way to move a picker, one color at a time. That is the
-single largest cost in setting a color and it is not avoidable.
+It accepts as well as sets, so the radio has already left the screen by the time
+it answers. A value an input menu will not take opens a warning instead, and the
+answer is still `OK`, so the screen has to be read to know.
+
+**In a select menu send the index and never the name.** A color picker sitting
+on `Black` was sent `MSV,,Black` on 2026-12-15, answered `OK`, and stored
+`Aliceblue`, which is entry 0. A name seems to be read as the number zero. Sent
+`MSV,,7` with the knob one past it, the same picker stored `Black`, so an index
+does work in a picker and the knob is not needed there.
+
+The index is the one `MSI` gives the entry, and it counts entries `MSI` leaves
+out. It works on screens `MSI` will not describe at all.
 
 ---
 
@@ -1672,7 +1688,7 @@ same reason the serial number is.
 | `MSI` | true | Read the menu currently on screen, as XML |
 | `MSM` | false | **Switches the radio into USB mass storage mode.** Answers `OK`, then the serial port disappears and the memory card mounts |
 | `MSN` | false | Answers nothing. Sent immediately after `MSM`, so its silence may only mean the radio was already leaving |
-| `MSV` | true | Write a value into the menu item the radio is on. Refused inside a color picker |
+| `MSV` | true | Write a value into the menu item the radio is on |
 
 Two commands ended runs in this block, which is why it took three:
 

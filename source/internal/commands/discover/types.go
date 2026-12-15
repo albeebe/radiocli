@@ -1,0 +1,186 @@
+// Copyright 2026 Alan Beebe (radiocli.com). All Rights Reserved.
+// Author: Alan Beebe
+// Created: 12/15/2026
+
+package discover
+
+import (
+	"regexp"
+	"time"
+)
+
+// conventionalKind is the scanner's word for a system that is not trunked.
+const conventionalKind = "Conventional"
+
+// defaultFor is how long a sweep runs when nothing says otherwise. Long enough
+// for a quiet channel to speak up, short enough to wait for.
+const defaultFor = 5 * time.Minute
+
+// The menu entries a run steps through, spelled as the scanner spells them.
+const (
+	discoveryEntry    = "Discovery"
+	conventionalEntry = "Conventional Discovery"
+	reviewEntry       = "Review Discovery"
+	resultsEntry      = "Conv Discovery Results"
+
+	newSessionEntry    = "New Session"
+	limitsEntry        = "Set Limit Frequencies"
+	compareEntry       = "Set Compare to Database"
+	recordEntry        = "Set Record Duration"
+	timeOutEntry       = "Set Time-Out Timer"
+	deleteSessionEntry = "Delete Session"
+
+	reviewRunEntry = "Review Run Results"
+	summaryEntry   = "Summary"
+	deleteRunEntry = "Delete this Run"
+)
+
+// upperLimitTitle heads the second of the two limit screens. Accepting the
+// lower limit is what opens it, so seeing it is proof the lower one was taken.
+const upperLimitTitle = "Set Upper Limit"
+
+// What the scanner shows where a list would go, when there is nothing to put in
+// it: the list of runs, and the summary of a run that heard nothing.
+const (
+	noRunsNotice = "No Discovery Results"
+	noHitsNotice = "No Run Results"
+)
+
+// The settings a session is given, where the scanner's own defaults would spoil
+// the answer.
+//
+// Comparing with the database is on by default and leaves out every frequency
+// the scanner already knows, which reads as those channels having been silent.
+//
+// Recording is on by default and writes audio to the memory card for every hit.
+// Nobody asked this command for recordings.
+//
+// The time-out is off by default, and without it the sweep stops for good on
+// the first signal that never ends, such as a weather broadcast.
+const (
+	compareSetting = "Off"
+	recordSetting  = "None"
+	timeOutSetting = "10 sec"
+)
+
+// runSuffix joins a session's name to the number the scanner gives a run of it,
+// as in "RC 1215-114355_RUN0001". The number counts every run the scanner holds
+// rather than this session's, so it cannot be predicted and is looked for.
+const runSuffix = "_RUN"
+
+// sessionLayout names a session for the moment it was created, as
+// "RC 1215-114355". The scanner's menus cut a row at 22 characters, and this
+// leaves exactly enough of them for the run's suffix, so no two runs can look
+// alike in the list they are deleted from.
+const sessionLayout = "RC 0102-150405"
+
+// noSignal is what the scanner reports for a strength it has no reading of.
+const noSignal = -999
+
+// failedReads is how many readings in a row may fail before a sweep is given up
+// on. One can be lost to a busy port; this many means the scanner has gone.
+const failedReads = 10
+
+// stopPolls is how many times to look for the scanner having left discovery
+// before saying it has not.
+const stopPolls = 40
+
+// titlePolls is how many times to look for a screen that something just done
+// should have opened.
+const titlePolls = 60
+
+// wrapUpBudget bounds what happens after a sweep: reading the results, deleting
+// the session and going back to scanning. It runs on a clock of its own so that
+// Ctrl-C ends the sweep and not the tidying up.
+const wrapUpBudget = 2 * time.Minute
+
+// pollGap is how long to leave between readings during a sweep, and screenGap
+// between looks at a screen that is changing. They are vars so the tests can
+// shorten them.
+var (
+	pollGap   = 50 * time.Millisecond
+	screenGap = 50 * time.Millisecond
+)
+
+// now tells the time. It is a var so the tests can say what time it is.
+var now = time.Now
+
+// summaryRow matches one row of a run's summary, such as
+// " 31s   87hit 156.080000": time recorded, times heard, frequency. The time is
+// skipped, because it counts recorded audio and these sessions record none.
+var summaryRow = regexp.MustCompile(`(\d+)\s*hit\s+(\d+\.\d+)`)
+
+// channelMap holds what the scanner is already set up to scan.
+type channelMap struct {
+	// names are the places each frequency is stored, keyed by the frequency in
+	// hertz.
+	names map[int64][]string
+
+	// short are the lists the scanner would not send the whole of. A channel
+	// missing from names may be in one of these.
+	short []string
+}
+
+// found is one frequency a sweep heard.
+type found struct {
+	// Frequency is the frequency as the scanner writes it, such as
+	// "156.080000MHz".
+	Frequency string `json:"frequency"`
+
+	// Hits is how many times the scanner stopped on it. It is 1 for a signal
+	// that was still coming in when the sweep ended and had yet to be logged.
+	Hits int `json:"hits"`
+
+	// HeardSeconds is roughly how long a signal was present, measured by this
+	// tool while the sweep ran. Zero means a hit too short to catch.
+	HeardSeconds float64 `json:"heardSeconds"`
+
+	// Tone is the tone or code decoded on it, and is absent when none was.
+	Tone string `json:"tone,omitempty"`
+
+	// Signal is the strongest reading taken, in dBm. It is null when the signal
+	// had gone before it could be measured.
+	Signal *int `json:"signal"`
+
+	// Known names every place the frequency is already stored in a list being
+	// scanned, as "system / department / channel". It is empty when it is in
+	// none of them.
+	Known []string `json:"known"`
+}
+
+// heard is what was measured on one frequency while the sweep ran.
+type heard struct {
+	duration time.Duration // How long a signal was present
+	tone     string        // The last tone or code decoded, empty for none
+	signal   *int          // The strongest reading, nil when there was none
+}
+
+// report is the answer, and the shape of the JSON.
+type report struct {
+	// Lower and Upper are the ends of the range that was swept.
+	Lower string `json:"lower"`
+	Upper string `json:"upper"`
+
+	// Seconds is how long the sweep ran, which is less than was asked for when
+	// it was stopped early.
+	Seconds float64 `json:"seconds"`
+
+	// Found is every frequency heard, busiest first.
+	Found []found `json:"found"`
+
+	// Unchecked names the lists that could not be compared in full, so a
+	// frequency in one of them may be reported as not known.
+	Unchecked []string `json:"unchecked"`
+
+	// Session is the name of the discovery session when it was left on the
+	// scanner, and is absent when it was deleted.
+	Session string `json:"session,omitempty"`
+}
+
+// sweep is what was seen while a session ran.
+type sweep struct {
+	heard   map[int64]*heard // What was measured, keyed by frequency in hertz
+	elapsed time.Duration    // How long it ran
+	logged  int              // How many frequencies the scanner said it had logged
+	early   string           // Why it stopped before its time, empty when it did not
+}

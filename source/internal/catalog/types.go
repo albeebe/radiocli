@@ -34,7 +34,7 @@ const (
 // known is every element name a list document can be built from. A document
 // carrying one of these when a different one was asked for is the scanner
 // answering the wrong question, rather than answering emptily.
-var known = []string{"FL", "SYS", "DEPT", "CFREQ", "TGID", "SITE", "SFREQ", "FTO", "CS_BANK"}
+var known = []string{"FL", "SYS", "DEPT", "CFREQ", "TGID", "SITE", "SFREQ", "FTO", "CS_BANK", "CNV_DISCOV"}
 
 // Named is anything this package reports that carries a name and an index.
 type Named interface {
@@ -122,6 +122,23 @@ type Department struct {
 	// blank field here means "not read" and not "not set". See ErrIncomplete for
 	// why the scanner leaves entries out.
 	Partial bool `json:"partial,omitempty"`
+}
+
+// DiscoverySession is one conventional discovery session stored on the scanner:
+// a range to sweep and the settings it is swept with.
+type DiscoverySession struct {
+	// Name is what the session is called. Sessions have no index: the scanner
+	// starts one by its name.
+	Name string `json:"name"`
+
+	// Lower and Upper are the ends of the range, as the scanner writes them.
+	// Both are zero on a session whose range was never set.
+	Lower string `json:"lower"`
+	Upper string `json:"upper"`
+
+	// ComparesDatabase reports whether the session leaves out frequencies the
+	// scanner's database already holds.
+	ComparesDatabase bool `json:"comparesDatabase"`
 }
 
 // FavoritesList is one of the scanner's favorites lists.

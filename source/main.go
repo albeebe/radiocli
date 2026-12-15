@@ -30,6 +30,7 @@ import (
 	"github.com/albeebe/radiocli/internal/commands/daemon"
 	"github.com/albeebe/radiocli/internal/commands/departments"
 	"github.com/albeebe/radiocli/internal/commands/devices"
+	"github.com/albeebe/radiocli/internal/commands/discover"
 	"github.com/albeebe/radiocli/internal/commands/display"
 	"github.com/albeebe/radiocli/internal/commands/favorites"
 	"github.com/albeebe/radiocli/internal/commands/headphone"
@@ -71,6 +72,7 @@ var commands = []func(*appcontext.App) *cobra.Command{
 	daemon.New,
 	departments.New,
 	devices.New,
+	discover.New,
 	display.New,
 	favorites.New,
 	headphone.New,

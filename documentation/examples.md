@@ -202,6 +202,19 @@ radiocli --device $SDS audio record ~/scanner        # in one terminal
 radiocli --device $SDS audio listen                  # in another, at the same time
 ```
 
+## Finding channels near you
+
+```
+radiocli discover 150-160                         # five minutes          (writes)
+radiocli discover 150-160 --for 1h                # catches quiet ones    (writes)
+radiocli discover 450-470 -o json | jq -r '.found[] | select(.known == []) | .frequency'
+```
+
+`discover` sweeps the range and lists every frequency it heard, busiest first.
+`KNOWN AS` names the channel when the frequency is already in a list you are
+scanning. Stop early with Ctrl-C and it still prints what it found. The scanner
+goes back to scanning afterwards and nothing is left on it.
+
 ## Listening to the weather
 
 ```

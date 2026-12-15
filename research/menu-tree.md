@@ -626,12 +626,39 @@ Logging what the radio hears rather than just playing it.
 | Entry | Leads to | Explored |
 | ----- | -------- | -------- |
 | Trunking Discovery | a one-entry screen, `New Session` | yes |
-| Conventional Discovery | a one-entry screen, `New Session` | yes |
+| Conventional Discovery | `New Session`, then every session stored | yes |
 | Review Discovery | [Review Discovery](#review-discovery) | yes |
 
-Both discovery entries open a screen holding nothing but `New Session`, which
-is where a session gets named and configured. Not opened: it is an editor, and
-finishing it starts a logging run.
+Both discovery entries open a screen holding `New Session` and, below it, any
+sessions already stored. The trunking one has not been opened further.
+
+### A conventional discovery session
+
+`id: 4293102176` &nbsp; `type: TypeSelect` &nbsp; titled with the session's name
+
+`New Session` asks for a name, up to 32 characters, and opens this menu.
+Explored 2026-12-15. Nothing runs until `Start Discovery` is chosen.
+
+| Entry | Leads to | Explored |
+| ----- | -------- | -------- |
+| Start Discovery | starts the run | yes |
+| Edit Session Name | `TypeInput`, up to 32 characters | no |
+| Set Limit Frequencies | `Set Lower Limit`, then `Set Upper Limit` | yes |
+| Set Modulation | not recorded | no |
+| Set Step | not recorded | no |
+| Set Delay | `0 sec` to `5 sec`, default `2 sec` | yes |
+| Set Logging | `All`, `New Only` | yes |
+| Set Compare to Database | `On`, `Off`, default `On` | yes |
+| Set Record Duration | `None`, then `30 sec` to `600 sec`, default `30 sec` | yes |
+| Set Time-Out Timer | `Off`, `10 sec`, `30 sec`, `60 sec`, default `Off` | yes |
+| Set Auto Store | not recorded | no |
+| Delete Session | `Confirm Delete?` | yes |
+
+A limit outside the radio's coverage shows `Out of Band` and is not stored. An
+upper limit below the lower one is stored with the two swapped, silently.
+
+Uniden's SDS200 manual says comparing with the database leaves known frequencies
+out of the results. That was not tested.
 
 ### Review Discovery
 
@@ -643,6 +670,13 @@ One of the four screens `MSI` cannot identify, despite being an ordinary menu.
 | ----- | -------- | -------- |
 | Trunk Discovery Results | readout, empty with no sessions | yes |
 | Conv Discovery Results | readout, empty with no sessions | yes |
+
+With runs stored, `Conv Discovery Results` lists them, and each opens a menu
+titled with the run's name: `Review Run Results`, `Restart`, `Resume`, `Delete
+this Run`, a rename and an information entry. `Review Run Results` holds
+`Summary`, one row per frequency written ` 31s   87hit 156.080000`, and `Detail`,
+one row per hit. A run that logged nothing draws `No Run Results` in place of
+the summary, with an empty document.
 
 Both draw `Review Discovery Results` and `No Discovery Results` on a radio with
 nothing logged. Unlike the other empty screens in this tree they do not ask for

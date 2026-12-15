@@ -121,6 +121,35 @@ func Departments(doc string) ([]Department, error) {
 	return departments, err
 }
 
+// DiscoverySessions reads the answer to a request for the conventional
+// discovery sessions.
+//
+// Parameters:
+//   - doc: the document the scanner answered a discovery session request with
+//
+// Returns:
+//   - the sessions the document describes, empty when it describes none
+//   - ErrIncomplete alongside those rows if the document's footer says the
+//     scanner cut the list short
+//   - error if the document is not valid XML, or is a list of another kind
+func DiscoverySessions(doc string) ([]DiscoverySession, error) {
+	elements, err := Elements(doc, "CNV_DISCOV")
+	if !usable(err) {
+		return nil, err
+	}
+
+	sessions := make([]DiscoverySession, 0, len(elements))
+	for _, e := range elements {
+		sessions = append(sessions, DiscoverySession{
+			Name:             e.Get("Name"),
+			Lower:            e.Get("Lower"),
+			Upper:            e.Get("Upper"),
+			ComparesDatabase: e.Is("CompareDB", "On"),
+		})
+	}
+	return sessions, err
+}
+
 // Elements returns every element named want.
 //
 // An empty result is not an error: a favorites list holding no systems answers
@@ -524,6 +553,30 @@ func ReadDepartments(ctx context.Context, client *device.Scanner, system string)
 		return nil, fmt.Errorf("reading the departments: %w", err)
 	}
 	return departments, wrap("reading the departments", err)
+}
+
+// ReadDiscoverySessions asks the scanner for its conventional discovery
+// sessions.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to read from
+//
+// Returns:
+//   - the sessions stored on the scanner
+//   - ErrIncomplete alongside those rows if the scanner cut the list short
+//   - error if the exchange fails or the answer cannot be read
+func ReadDiscoverySessions(ctx context.Context, client *device.Scanner) ([]DiscoverySession, error) {
+	doc, err := client.List(ctx, device.ListConventionalDiscovery)
+	if err != nil {
+		return nil, fmt.Errorf("reading the discovery sessions: %w", err)
+	}
+
+	sessions, err := DiscoverySessions(doc)
+	if !usable(err) {
+		return nil, fmt.Errorf("reading the discovery sessions: %w", err)
+	}
+	return sessions, wrap("reading the discovery sessions", err)
 }
 
 // ReadFavorites asks the scanner for its favorites lists.

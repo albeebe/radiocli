@@ -1,0 +1,204 @@
+# discover
+
+Sweeps a range of frequencies and lists the ones that were in use while it
+listened. Run it to find channels near you that your scanner is not set up to
+hear.
+
+## Overview
+
+A scanner plays the channels it has been programmed with and says nothing about
+the rest. `discover` uses the scanner's own Conventional Discovery mode to listen
+across a whole range, then reports each frequency it heard, how often, how
+strongly, and whether you already have it. **It only finds what transmits while
+it is sweeping**, so a quiet channel needs a longer sweep.
+
+It **stops the scanner scanning** for as long as the sweep runs, and returns it
+to scanning at the end. To run a sweep it creates a discovery session on the
+scanner, named for the date and time, such as `RC 1215-114355`, and deletes the
+session and its results when it is done. If that deletion fails, the command says
+so and names the session. Your favorites lists are read, to say which
+frequencies you already have, and never changed. Nothing is recorded and nothing
+is written to your computer.
+
+It finds conventional channels. A trunked system shows up as the separate
+frequencies it transmits on, and nothing in the report says they belong
+together.
+
+It needs a scanner, so name one with `--device`.
+
+## Usage
+
+```
+radiocli discover <lower>-<upper> [flags]
+```
+
+## Parameters
+
+| Parameter | Required | Default | Description |
+| --------- | -------- | ------- | ----------- |
+| `<lower>-<upper>` | Yes | none | The range to sweep, as two frequencies in megahertz. |
+| `--for` | No | `5m0s` | How long to sweep. |
+| `--keep` | No | `false` | Leave the session and its results on the scanner. |
+| `-h`, `--help` | No | none | Print the command's help and exit. |
+
+### `<lower>-<upper>`
+
+Two frequencies in megahertz joined by a hyphen with the lower one first, such as
+`150-160` or `162.3-162.6`. Both have to be frequencies the scanner covers. It
+refuses one that is not, and the command then deletes the session and exits with
+status `1`.
+
+A wide range is slower to get round, so a short transmission is easier to miss.
+
+### `--for`
+
+A number and a unit: `s` for seconds, `m` for minutes, `h` for hours. Units
+combine, as in `1h30m`. The shortest accepted is `1s`. Setting up and tidying up
+take about ten seconds more.
+
+Press Ctrl-C to stop before the time is up. The command still reports what it
+found and still tidies up, and exits with status `0`.
+
+```
+radiocli discover 150-160 --for 1h
+```
+
+### `--keep`
+
+Leaves the session and its results on the scanner, where you can look through
+them under `Discovery`. Without it both are deleted. Nothing in this tool
+deletes them later: use the scanner's own menus, and delete the results as well
+as the session, because deleting the session leaves them behind.
+
+### Global flags that change this command
+
+- `--device` names the scanner to use. Get the value from the `port` column of
+  [`devices`](devices.md).
+- `-o`, `--output` selects `text` or `json`. The default is `text`.
+- `--pace` sets the gap between key presses while the session is created and
+  deleted.
+- `--wait` queues behind another `radiocli` that is using the scanner. `discover`
+  holds the scanner for the whole sweep.
+
+The rest are in [global flags](../global_flags.md).
+
+## Examples
+
+Sweeping for five minutes:
+
+```
+$ radiocli discover 150-160
+Sweeping 150.000000MHz to 160.000000MHz for 5m0s. Press Ctrl-C to stop early.
+Heard 157.740000MHz.
+Heard 155.955000MHz.
+Heard 156.180000MHz.
+Heard 157.745000MHz.
+Heard 157.735000MHz.
+Heard 154.355000MHz.
+Heard 151.010000MHz.
+The scanner would not list all of GREEN BANK / FRS GMRS, so a frequency in there may show as not known.
+FREQUENCY      HITS  HEARD  TONE           SIGNAL   KNOWN AS
+155.955000MHz  7     19.1s  -              -62 dBm  -
+157.740000MHz  2     16.8s  -              -70 dBm  -
+156.180000MHz  1     10.7s  NAC 237h       -87 dBm  -
+157.745000MHz  6     8.6s   -              -69 dBm  -
+157.735000MHz  2     7.6s   -              -71 dBm  -
+154.355000MHz  1     4.5s   CTCSS 136.5Hz  -92 dBm  -
+151.010000MHz  2     2.2s   CTCSS 67.0Hz   -92 dBm  -
+156.120000MHz  2     0.0s   -              -        -
+```
+
+None of these is in a list this scanner scans. The last was logged twice by the
+scanner and was gone both times before it could be measured. A strong signal can
+also be heard slightly off its own frequency, so three neighbors 5 kHz apart,
+like `157.735`, `157.740` and `157.745` here, can be one channel.
+
+The same answer as JSON, over the weather channels:
+
+```
+$ radiocli -o json discover 162.3-162.6 --for 10s
+Sweeping 162.300000MHz to 162.600000MHz for 10s. Press Ctrl-C to stop early.
+Heard 162.525000MHz.
+{
+  "lower": "162.300000MHz",
+  "upper": "162.600000MHz",
+  "seconds": 10,
+  "found": [
+    {
+      "frequency": "162.525000MHz",
+      "hits": 1,
+      "heardSeconds": 7.6,
+      "signal": -89,
+      "known": []
+    }
+  ],
+  "unchecked": []
+}
+```
+
+Hearing nothing, which is not an error:
+
+```
+$ radiocli discover 225.1-225.2 --for 2s
+Sweeping 225.100000MHz to 225.200000MHz for 2s. Press Ctrl-C to stop early.
+Nothing was heard.
+```
+
+## Output
+
+The report goes to stdout. Everything else goes to stderr: the line saying the
+sweep has started, each frequency the first time it is heard, and the notes.
+When nothing was heard, text output leaves stdout empty.
+
+Under `--output text`, the report is a table, longest heard first:
+
+| Column | Meaning |
+| ------ | ------- |
+| `FREQUENCY` | The frequency. |
+| `HITS` | How many times the scanner stopped on it. |
+| `HEARD` | Roughly how long a signal was present, added up over the sweep. `0.0s` is a transmission too short to measure. |
+| `TONE` | The CTCSS tone, DCS code or NAC decoded on it, or `-`. |
+| `SIGNAL` | The strongest reading, in dBm. Closer to zero is stronger. `-` when it was gone before it could be measured. |
+| `KNOWN AS` | Where the frequency already is in the lists being scanned, as `system / department / channel`, or `system / site` for a trunked site. Several are separated by commas. `-` when it is in none of them. |
+
+`HEARD` counts only time spent on that frequency. The scanner moves on from a
+signal after ten seconds so that one which never stops cannot end the sweep, and
+it hears nothing else while it is on one.
+
+`KNOWN AS` looks only at favorites lists that are switched on for scanning, and
+not at the full database. **The scanner will not send the whole of a long list.**
+When it cuts one short the command names the list on stderr, and a channel in
+the missing part shows as `-`.
+
+Under `--output json`, stdout holds one object:
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `lower` | string | The bottom of the range, such as `150.000000MHz`. |
+| `upper` | string | The top of the range. |
+| `seconds` | number | How long the sweep ran. Less than `--for` when it was stopped early. |
+| `found` | array | Every frequency heard, longest heard first. Empty when nothing was. |
+| `found[].frequency` | string | The frequency, carrying its unit. |
+| `found[].hits` | number | How many times the scanner stopped on it. |
+| `found[].heardSeconds` | number | Roughly how long a signal was present. `0` is too short to measure. |
+| `found[].tone` | string | The tone or code decoded. Absent when there was none. |
+| `found[].signal` | number or null | The strongest reading in dBm. `null` when it could not be measured. |
+| `found[].known` | array | Each place the frequency already is. Empty when it is in none. |
+| `unchecked` | array | The lists the scanner would not send the whole of. |
+| `session` | string | The session left on the scanner. Absent when it was deleted. |
+
+## Errors
+
+Every failure exits with status `1` and prints to stderr. Errors that any
+command can produce are listed in [global flags](../global_flags.md).
+
+| Message | Meaning | Fix |
+| ------- | ------- | --- |
+| `error: "<text>" is not a range: want two frequencies in megahertz, such as 150-160` | There is no hyphen in the range. | Pass two frequencies joined by a hyphen. |
+| `error: reading the bottom of the range: <detail>` | The first frequency is not a number of megahertz. The same message says `the top` for the second. | Correct it. |
+| `error: "<text>" does not go up: want the lower frequency first, such as 150-160` | The two are the wrong way round or the same. | Swap them. |
+| `error: --for <length> is too short: want at least 1s` | The sweep would be over before it started. | Pass `1s` or longer. |
+| `error: accepts 1 arg(s), received 0` | No range was given. | Pass one. |
+| `error: the scanner will not sweep to or from <frequency> MHz: the scanner answered "Out of Band Press Any Key"` | The scanner does not cover that frequency. | Choose a range it covers. |
+| `error: the scanner stopped answering during the sweep: <detail>` | Ten readings in a row failed. | Check the cable, then run [`scan`](scan.md). |
+| `error: <detail naming a menu entry>` | The scanner did not show a menu where it was expected. The session is deleted if it can be, and named on stderr if not. | Run [`scan`](scan.md), then try again. |
