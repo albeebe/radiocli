@@ -163,7 +163,7 @@ type channelMap struct {
 	// hertz.
 	names map[int64][]string
 
-	// short are the lists the scanner would not send the whole of. A channel
+	// short are the lists that did not arrive whole. A channel
 	// missing from names may be in one of these.
 	short []string
 }

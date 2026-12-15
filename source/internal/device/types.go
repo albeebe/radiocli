@@ -64,6 +64,11 @@ const (
 	// considerably longer than a one-line reply.
 	xmlTimeout = 15 * time.Second
 
+	// pageTimeout is how long the scanner may take to start and finish the next
+	// page of a long document. It sends them back to back, a few milliseconds
+	// apart, so this is only ever waited out when one has gone missing.
+	pageTimeout = time.Second
+
 	// rebuildTimeout is how long a command that sends the scanner away to
 	// rebuild its channel list may take to answer.
 	//

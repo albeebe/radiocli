@@ -22,7 +22,7 @@ var builtInNames = map[string]string{
 
 // How a list document says it was cut short. The footer is the last element of
 // a reply that carries one, and EOT is the scanner's own spelling of "end of
-// text": "1" for a document that finished, "0" for one it had to stop writing.
+// text": "1" on the last page of a list, "0" on one with another after it.
 //
 // Not every reply carries a footer, so the absence of one says nothing.
 const (

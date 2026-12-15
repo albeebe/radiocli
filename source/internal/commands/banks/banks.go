@@ -154,13 +154,10 @@ func extras(ctx context.Context, client *device.Scanner, bank int, into *report)
 // This is one command and costs milliseconds, where walking the menus for the
 // same five fields costs seconds a bank and stops the scan to do it.
 //
-// It does not always answer for all ten. The scanner cuts the document at
-// about a kilobyte, which with the names it ships is nine banks, and marks it
-// as unfinished with EOT="0" in the footer. Nothing found asks for the rest:
-// repeating the command answers with the same first part again, and a page
-// number in the request is ignored. So this returns what came back and the
-// caller reads whatever is missing the slow way. How many that is depends on
-// how long the names are, which is why nothing here assumes it is one.
+// The answer comes in two pages with the names the scanner ships. Should one go
+// missing, this returns what came back and the caller reads the rest the slow
+// way. How many that is depends on how long the names are, which is why nothing
+// here assumes a number.
 //
 // Parameters:
 //   - ctx: context for cancellation and timeouts

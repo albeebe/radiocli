@@ -31,18 +31,18 @@ type Element map[string]string
 
 // ErrIncomplete reports a list the scanner cut short.
 //
-// The reply to a list request is capped at roughly a kilobyte. A list that does
-// not fit is ended early and marked with EOT="0" in its footer, and nothing
-// found asks for the rest: repeating the request answers with the same first
-// part, and a page number in it is ignored. So the rows that did arrive are
-// good, and there is no telling from the document how many did not.
+// The scanner sends a long list in pages of roughly a kilobyte, each ending in a
+// footer, with EOT="0" on every one but the last. The device package joins them,
+// so a document that still ends in EOT="0" by the time it gets here is one with a
+// page missing. The rows that did arrive are good, and there is no telling from
+// the document how many did not.
 //
 // It is returned alongside those rows rather than instead of them, because a
 // truncated list is useful and a missing one is not. Every function in this
 // package that reads a list may return it, and a caller that ignores it reports
 // a short list as though it were the whole thing. That was a real bug: forty
 // channels were created, seven were listed back, and nothing anywhere said the
-// other thirty-three had been left out. Use navigate to read a list that has to
+// other thirty-three had been left out, back when only the first page was read. Use navigate to read a list that has to
 // be complete, which fills in what was cut by walking the scanner's menus.
 var ErrIncomplete = errors.New("the scanner cut the list short")
 
@@ -221,7 +221,7 @@ func Elements(doc, want string) ([]Element, error) {
 
 	if cut {
 		return found, fmt.Errorf("%w: it sent %d %s and a footer saying there are more, "+
-			"and there is no way to ask for the rest", ErrIncomplete, len(found), want)
+			"and the rest never arrived", ErrIncomplete, len(found), want)
 	}
 	return found, nil
 }

@@ -959,10 +959,9 @@ func matches(shown row, want string) bool {
 // note asks the scanner for its own listing of the menu on screen and keeps the
 // rows it has not already got.
 //
-// It is called at every step of a walk because the listing is a window on a long
-// menu rather than the whole of it: the rows it carries change as the cursor
-// moves, and gathering them as they pass is the only way to end up with more
-// than one screenful.
+// It is called at every step of a walk because a listing can leave out rows that
+// are really there, and can lose a page of a long menu on the way. Asking again
+// costs milliseconds, and gives each step another chance at the missing ones.
 //
 // A listing that cannot be read is not an error here. The indexes are a bonus on
 // top of the names, which are what the walk is really for, and several of the

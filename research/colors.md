@@ -256,19 +256,18 @@ must never be given a name. The tool does not do this yet: it turns the knob one
 color at a time, which is why setting a color takes seconds. The ring wrapping
 caps that at 73 steps, not 146.
 
-## `MSI` truncates without saying so
+## `MSI` lists every color, in pages
 
-| Menu | Real size | What `MSI` lists |
-| ---- | --------- | ---------------- |
-| A layout editor | up to 50 areas | 20 |
-| A color picker | 147 colors | 26 |
-| The Customize menu | 8 entries | nothing at all |
+*2026-12-15, replacing an earlier entry that said it lists 26 of 147*
 
-An early attempt to find a color's position from the picker's listing failed for
-this reason, and would have silently mis-stepped had it not also been wrong
-about the current color, which the listing does not mark at all. Silent
-truncation is the worst shape a wrong answer can take, because everything looks
-fine until it isn't. Anything walking a long list has to read the screen.
+A picker's listing comes [in pages](protocol.md#a-long-list-comes-in-pages), six
+of them for the 147 colors, each with its index. The tool used to read only the
+first. The current color is in the root element, as `Value="White"
+Selected="143"`. A layout editor pages the same way: Set Simple Conventional
+listed 40 entries in two.
+
+The Customize menu is the exception. It has 8 entries and lists nothing at all,
+so that one still has to be read off the screen.
 
 ## Where the areas are
 

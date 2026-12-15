@@ -99,8 +99,7 @@ Leaves out every frequency that `KNOWN AS` would have named, and says on stderr
 how many that was. It still announces them as it hears them.
 
 It matches the frequency and nothing else. A known channel heard slightly off
-its own frequency counts as new, and so does one in a list the scanner would not
-send the whole of. The command names those lists on stderr.
+its own frequency counts as new.
 
 ### `--resume`
 
@@ -161,7 +160,6 @@ Heard 157.745000MHz.
 Heard 157.735000MHz.
 Heard 154.355000MHz.
 Heard 151.010000MHz.
-The scanner would not list all of GREEN BANK / FRS GMRS, so a frequency in there may show as not known.
 FREQUENCY      HITS  HEARD  TONE           SIGNAL   KNOWN AS
 155.955000MHz  7     19.1s  -              -62 dBm  -
 157.740000MHz  2     16.8s  -              -70 dBm  -
@@ -248,7 +246,7 @@ RC 1215-134805  162.300000MHz  162.600000MHz  RC 1215-134805_RUN0002
 | Column | Meaning |
 | ------ | ------- |
 | `NAME` | The session, or a run whose session is gone. Either is what `--resume` and `discover delete` take. |
-| `LOWER`, `UPPER` | The range it sweeps. `-` when the scanner did not give one: for a run whose session is gone, and for a session missing from the part of its list that was read. |
+| `LOWER`, `UPPER` | The range it sweeps. `-` for a run whose session is gone. |
 | `RUNS` | The runs it has made. `-` when it has none. |
 
 A run renamed on the scanner no longer says which session it came from, so it is
@@ -320,9 +318,9 @@ Under `--output text`, the report is a table, longest heard first:
 signal after `--timeout`, and hears nothing else while it is on one.
 
 `KNOWN AS` looks only at favorites lists that are switched on for scanning, and
-not at the full database. **The scanner will not send the whole of a long list.**
-When it cuts one short the command names the list on stderr, and a channel in
-the missing part shows as `-`.
+not at the full database. Should part of a long list
+go missing on its way from the scanner, the command names the list on stderr, and
+a channel in the missing part shows as `-`.
 
 Under `--output json`, stdout holds one object:
 
@@ -339,7 +337,7 @@ Under `--output json`, stdout holds one object:
 | `found[].signal` | number or null | The strongest reading in dBm. `null` when it could not be measured. |
 | `found[].known` | array | Each place the frequency already is. Empty when it is in none. |
 | `leftOut` | number | How many `--new` left out of `found`. Absent without `--new`. |
-| `unchecked` | array | The lists the scanner would not send the whole of. |
+| `unchecked` | array | The lists that did not arrive whole, so a frequency in them may be missing from `found[].known`. Normally empty. |
 | `session` | string | The name to give `--resume`. Absent when the session was deleted. |
 
 ## Errors

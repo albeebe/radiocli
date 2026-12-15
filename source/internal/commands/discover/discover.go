@@ -851,7 +851,7 @@ func removeSession(ctx context.Context, client *device.Scanner, session string) 
 //   - error if the JSON or the table could not be written
 func renderReport(app *appcontext.App, r report) error {
 	if len(r.Unchecked) > 0 {
-		app.Notef("The scanner would not list all of %s, so a frequency in there may show as not known.\n",
+		app.Notef("The scanner did not send all of %s, so a frequency in there may show as not known.\n",
 			strings.Join(r.Unchecked, ", "))
 	}
 	if r.Session != "" {
@@ -931,8 +931,8 @@ func results(ctx context.Context, client *device.Scanner, session string, s swee
 		return rows, nil
 	}
 
-	// The scanner cuts a long menu short when it lists one, so the rest has to
-	// be read off the screen a row at a time.
+	// The listing can leave out rows that are really there, so a short one is
+	// read again off the screen, a row at a time.
 	rows, err := menus.Entries(ctx, client)
 	if err != nil {
 		return nil, fmt.Errorf("reading the results: %w", err)

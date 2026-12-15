@@ -8,9 +8,8 @@
 // The protocol reports them in one exchange, and that is what this asks for
 // first. It also keeps the slower reading, which is the way a person does it:
 // walking the scanner's menus and reading its screen. That is not a leftover.
-// The protocol caps a list reply at about a kilobyte with no way to ask for the
-// rest, so a department of forty channels answers with seven of them, and the
-// screen is the only reading that misses nothing.
+// A long department arrives in several pages, and should one go missing the
+// screen is the only other place to read the channels that were in it.
 package channels
 
 import (

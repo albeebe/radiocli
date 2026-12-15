@@ -7,10 +7,17 @@ package device
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
+
+// footer matches the element that ends a page, and takes its number and whether
+// it is the last one.
+var footer = regexp.MustCompile(`<Footer No="(\d+)" EOT="(\d)"\s*/>`)
 
 // Close releases the serial port, and the claim on it.
 //
@@ -75,6 +82,11 @@ func (c *conn) Execute(ctx context.Context, command string) (string, error) {
 // What every document does have is a single root element, so this reads until
 // that element closes.
 //
+// A long answer is sent as several such documents one after another, each with a
+// header and a root of its own, and they are joined here into one. When a later
+// page never arrives, what did is returned with the footer of the last page
+// still saying EOT="0", which is how a caller can tell. See readPages.
+//
 // Parameters:
 //   - ctx: context for cancellation and timeouts
 //   - command: the command line to send, without its terminator
@@ -94,20 +106,23 @@ func (c *conn) ExecuteXML(ctx context.Context, command string) (string, error) {
 		return "", err
 	}
 
-	header, err := c.readResponse(ctx, command)
+	doc, err := c.readDocument(ctx, command)
 	if err != nil {
 		return "", err
-	}
-	if _, err := parseResponse(command, header); err != nil {
-		return "", err
-	}
-	if !strings.Contains(header, xmlValue) {
-		return "", fmt.Errorf("expected an XML response to %q, got %q", command, header)
 	}
 
-	doc, err := c.readXML(ctx, command)
-	if err != nil {
-		return "", fmt.Errorf("sending %q: %w", command, err)
+	// An answer starts at page one. A later page here is the tail of one that
+	// was given up on, which its echo alone cannot show when the two commands
+	// share a name.
+	for page, _ := pageOf(doc); page > 1; page, _ = pageOf(doc) {
+		c.log.Debug("discarding a late page of an earlier answer", "command", command, "page", page)
+		if doc, err = c.readDocument(ctx, command); err != nil {
+			return "", err
+		}
+	}
+
+	if doc, err = c.readPages(ctx, command, doc); err != nil {
+		return "", err
 	}
 
 	c.log.Debug("received XML response", "command", command, "bytes", len(doc))
@@ -185,6 +200,81 @@ func (c *conn) exchange(ctx context.Context, command string) (string, error) {
 	return c.readResponse(ctx, command)
 }
 
+// joinPage adds the next page of a document to the pages before it.
+//
+// Parameters:
+//   - doc: the pages so far, as one document ending in a footer
+//   - next: the page that follows, as a whole document of its own
+//
+// Returns:
+//   - one document holding the rows of both, with the footer of next
+//   - false if the two have different root elements, and do not belong together
+func joinPage(doc, next string) (string, bool) {
+	for rest := next; rest != ""; {
+		line, after, _ := strings.Cut(rest, "\n")
+		rest = after
+
+		root, _ := rootElement(strings.TrimSpace(line))
+		if root == "" {
+			continue
+		}
+		if !strings.HasSuffix(strings.TrimSpace(doc), "</"+root+">") {
+			return "", false
+		}
+		at := footer.FindStringIndex(doc)
+		return strings.TrimRight(doc[:at[0]], " \t") + rest, true
+	}
+	return "", false
+}
+
+// pageOf reads the footer of a document.
+//
+// Parameters:
+//   - doc: the document
+//
+// Returns:
+//   - the number of the page it is, zero when it carries no footer
+//   - whether the scanner says there is another after it
+func pageOf(doc string) (int, bool) {
+	found := footer.FindStringSubmatch(doc)
+	if found == nil {
+		return 0, false
+	}
+	// The pattern only lets digits through, so the one failure left is a number
+	// too large to be a page.
+	page, err := strconv.Atoi(found[1])
+	return page, err == nil && found[2] == "0"
+}
+
+// readDocument reads one header and the document that follows it.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - command: the command whose answer is being read
+//
+// Returns:
+//   - the document, ending with the closing tag of its root element
+//   - error if nothing arrives, the response is a refusal or is not an XML
+//     header, or the document is cut off before its root element closes
+func (c *conn) readDocument(ctx context.Context, command string) (string, error) {
+	header, err := c.readResponse(ctx, command)
+	if err != nil {
+		return "", err
+	}
+	if _, err := parseResponse(command, header); err != nil {
+		return "", err
+	}
+	if !strings.Contains(header, xmlValue) {
+		return "", fmt.Errorf("expected an XML response to %q, got %q", command, header)
+	}
+
+	doc, err := c.readXML(ctx, command)
+	if err != nil {
+		return "", fmt.Errorf("sending %q: %w", command, err)
+	}
+	return doc, nil
+}
+
 // readLine reads until the terminator or until ctx runs out.
 //
 // The port's own read timeout only bounds a single read; a scanner that is
@@ -239,6 +329,45 @@ func (c *conn) readLine(ctx context.Context) (string, error) {
 			return "", fmt.Errorf("reading from %s: %w", c.info.Port, err)
 		}
 	}
+}
+
+// readPages reads the pages that follow the first, and joins them to it.
+//
+// The scanner sends them without being asked again. One that does not turn up is
+// not an error, because the rows before it are good. The document is returned as
+// it stands, and its footer goes on saying there was more.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - command: the command whose answer is being read
+//   - doc: the first page
+//
+// Returns:
+//   - the pages that arrived, as one document
+//   - error if ctx ends, or if the port fails
+func (c *conn) readPages(ctx context.Context, command, doc string) (string, error) {
+	for page, more := pageOf(doc); more; page, more = pageOf(doc) {
+		waiting, cancel := context.WithTimeout(ctx, pageTimeout)
+		next, err := c.readDocument(waiting, command)
+		cancel()
+
+		if err != nil {
+			if ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) {
+				return "", fmt.Errorf("reading page %d: %w", page+1, err)
+			}
+			c.log.Debug("the next page never arrived", "command", command, "page", page+1)
+			return doc, nil
+		}
+
+		got, _ := pageOf(next)
+		joined, ok := joinPage(doc, next)
+		if !ok || got != page+1 {
+			c.log.Debug("the next page is not the one expected", "command", command, "page", page+1, "got", got)
+			return doc, nil
+		}
+		doc = joined
+	}
+	return doc, nil
 }
 
 // readResponse reads lines until one belongs to command.
