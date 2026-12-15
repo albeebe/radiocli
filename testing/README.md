@@ -110,10 +110,9 @@ That changes nothing on the scanner: it lists its memory, reads its settings,
 and checks what comes back is the shape it is supposed to be. It takes about
 fifteen seconds.
 
-A full run takes about five minutes. Most of it is the scanner typing: a rename
-is about eight seconds because every character is a key press, and building a
-list, a system, a department and a channel to test creation with is most of a
-minute each time.
+A full run takes about five minutes. Most of it is creating things and
+deleting them again: every list, system, department and channel a test needs is
+made by walking the scanner's menus.
 
 `report` passes `-timeout 30m` for you. Running `go test` directly does not:
 its own default is ten minutes, which a full run comes close enough to that

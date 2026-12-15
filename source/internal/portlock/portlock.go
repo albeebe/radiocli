@@ -77,8 +77,8 @@ import (
 // file so that whoever is refused can be told who has it.
 //
 // wait is how long to keep trying before giving up. Zero gives up at once,
-// which is the right default: a menu walk types names one character at a time
-// and can run for minutes, and a command that silently blocks that long is
+// which is the right default: a command that walks menus can run for
+// minutes, and a command that silently blocks that long is
 // indistinguishable from one that has hung.
 //
 // Parameters:

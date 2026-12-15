@@ -200,14 +200,30 @@ The frequency is written in megahertz, which is the unit the scanner's own
 screen asks for. Unlike [`tune`](tune.md), no unit suffix is accepted here,
 because the screen accepts only digits and a decimal point.
 
-Those screens are also the one place in this tool where text is typed rather
-than dialled. A name screen ignores the number keys entirely and has to be
-turned to each character with the knob; a number screen takes the digits
-directly. Which is which is decided from the characters each screen says it
-accepts. The talkgroup screen also accepts `-`, which separates the halves of a
-Motorola or EDACS talkgroup, and `i`, which marks an I-call. Neither can be sent
-from here, because the keys that produce them have not been found, so a
-talkgroup needing either has to be entered on the scanner itself.
+The address and the name are each sent whole, in one command. Should the scanner
+refuse one, a number is entered with the digit keys and a name by turning the
+knob to each character, which is slower.
+
+A talkgroup can also hold an `i`, which marks an I-call, or a `-`, which
+separates the parts of an EDACS one:
+
+```
+$ radiocli channels new "CASS FIRE" TGID:i12345 "CASS UNIT"
+CASS UNIT
+$ radiocli channels new "DURBIN FIRE" TGID:12-034 "DURBIN DISPATCH"
+DURBIN DISPATCH
+```
+
+`i` works on Motorola, EDACS and P25 systems. `-` has worked only on EDACS: every
+number holding one was refused on a newly created Motorola or P25 system.
+
+**A value the scanner will not take creates nothing**, and the error quotes what
+the scanner said:
+
+```
+$ radiocli channels new "CASS FIRE" TGID:1234-5 "CASS DISPATCH"
+error: the scanner refused TGID:1234-5, saying "Bad TGID": nothing was created
+```
 
 The channel is read back afterwards to confirm it is there, on the address asked
 for.
@@ -319,9 +335,8 @@ be corrected by deleting the channel and creating it again, but that loses the
 frequency and every per-channel setting with it: the tone, the modulation, the
 alert color, the audio type. `rename` touches only the name.
 
-**Nothing is saved until the whole name is typed.** The name screen has to be
-turned to each character with the knob, the same as everywhere else in this
-tool, and leaving it partway discards. An interrupted rename leaves the old
+**Nothing is saved until the whole name is in.** It is sent in one command, and
+leaving the name screen before that discards. An interrupted rename leaves the old
 name untouched rather than a half-typed one.
 
 **A channel the department does not hold is refused**, and the refusal lists
@@ -434,6 +449,7 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: reading the channel list: <detail>` | The channel list could not be read off the screen. | Run with `--verbose` to see the raw exchange. |
 | `error: no channel called "<name>" in "<department>": it holds ...` | That department holds no channel by that name. | Use one of the names in the message. Names are matched without regard to case. |
 | `error: no frequency was given: write it in megahertz, as 155.475, or write a talkgroup as TGID:9051` | The address was blank. | Give a frequency, or a talkgroup with the `TGID:` prefix. Nothing was created. |
+| `error: the scanner refused <address>, saying "<reason>": nothing was created` | The scanner will not take that value. `Bad TGID` is a talkgroup in a form the system does not use, and `Out of Band` is a frequency it cannot receive. | Check the number and try again. |
 | `error: no talkgroup was given: write it as TGID:9051` | The address was the `TGID:` prefix with nothing after it. | Write the talkgroup after the prefix. Nothing was created. |
 | `error: "<value>" is not a frequency: write it in megahertz, as 155.475, or write a talkgroup as TGID:9051` | The address is neither a number nor a talkgroup. | Write it in megahertz, or with the `TGID:` prefix. Nothing was created. |
 | `error: "<value>" is not a frequency the scanner's screen would accept: write it in megahertz, as 155.475, or write a talkgroup as TGID:9051` | The frequency is a number, but carries a sign or an exponent, and the entry screen has keys for digits and a decimal point alone. | Write the same frequency in plain digits. Nothing was created. |

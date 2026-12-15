@@ -133,9 +133,9 @@ func newRename(app *appcontext.App) *cobra.Command {
 		Short: "Change a site's name",
 		Long: "Rename changes the name of one site, leaving its frequencies alone.\n\n" +
 			"The scanner has no command for this, so it is done the way a person would: the\n" +
-			"site's menu is opened, its Edit Name screen selected, and the name typed there\n" +
-			"by turning the knob to each character in turn.\n\n" +
-			"Nothing is saved until the whole name is typed, so an interrupted rename leaves\n" +
+			"site's menu is opened, its Edit Name screen selected, and the whole name sent\n" +
+			"there at once.\n\n" +
+			"Nothing is saved until the whole name is in, so an interrupted rename leaves\n" +
 			"the old name untouched. This stops the scanner scanning, and returns it to\n" +
 			"scanning when it is done.",
 		Args: cobra.ExactArgs(2),

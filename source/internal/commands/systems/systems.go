@@ -174,12 +174,9 @@ func newRename(app *appcontext.App) *cobra.Command {
 		Short: "Change a system's name",
 		Long: "Rename changes the name of one system.\n\n" +
 			"The scanner has no command for this, so it is done the way a person would: the\n" +
-			"system's menu is opened, its Edit Name screen selected, and the name typed\n" +
-			"there by turning the knob to each character in turn. Every character is checked\n" +
-			"after it is set.\n\n" +
-			"It takes a while at the default pace, because every character is a key press.\n" +
-			"Use --pace turbo to speed it up. This stops the scanner scanning, and returns\n" +
-			"it to scanning when it is done.",
+			"system's menu is opened, its Edit Name screen selected, and the whole name sent\n" +
+			"there at once.\n\n" +
+			"This stops the scanner scanning, and returns it to scanning when it is done.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runRename(cmd.Context(), app, args[0], args[1])

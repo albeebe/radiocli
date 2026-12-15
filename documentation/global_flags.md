@@ -198,8 +198,7 @@ radiocli --pace slow menu goto settings
 is far quicker than the scanner redraws. That is safe for the commands that
 press runs of keys, because each of them checks the result of every press: a
 walk through the menus reads which entry is highlighted before pressing again,
-and typing a name reads each character back, so a dropped press is noticed and
-repeated.
+so a dropped press is noticed and repeated.
 
 [`key`](commands/key.md) is the exception. It presses what you ask and checks
 nothing, so a run of presses at `turbo` can be dropped or applied to a screen

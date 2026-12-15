@@ -303,6 +303,38 @@ Changing a session's step and modulation and then resuming one of its runs
 changes nothing: the run carries on with the old ones. A new run of the session
 uses the new ones. The live hit count does carry over when a run is resumed.
 
+### A channel address can be refused after it is accepted
+
+*2026-12-15*
+
+`MSV` answers `OK` for a talkgroup or frequency the scanner then refuses. The
+refusal is a popup, `Bad TGID` or `Out of Band` over `Press Any Key`, and `MSI` is
+empty while it is up. Nothing has been created.
+
+What a talkgroup may hold depends on the system. Tried on newly created ones:
+
+| System | Longest | `i12345` | With a hyphen |
+| ------ | ------- | -------- | ------------- |
+| Motorola | 6 | taken | refused: `1234-5`, `12-034`, `04-`, `000-1`, `001-12`, `201-5`, `00-12`, `100-01` |
+| EDACS | 8 | taken | `12-034` taken, `04-` taken and stored as `04----`, `1234-5` refused |
+| P25 Trunk | 9 | taken | refused: `1234-5`, `12-034`, `04-` |
+
+The entry screen lists the hyphen as accepted on all three. Whether Motorola
+wants a fleet map set first is not known. None of these was tried against live
+traffic.
+
+### Two long names can look the same on screen
+
+*2026-12-15*
+
+A menu row holds 24 characters, and a longer name is drawn as its first 22 and an
+ellipsis. A discovery session's name can be 32 and a run adds `_RUN0001` to that,
+so two sessions alike in their first 22 characters are the same row twice.
+
+`MSI` gives both in full, with an index each. Turning the knob to a name stops at
+the first row that could be it, so a long name has to be opened by index, and the
+title of what opened checked before anything is deleted.
+
 ### Deleting a discovery session leaves its runs
 
 *2026-12-15*

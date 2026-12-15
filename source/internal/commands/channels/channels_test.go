@@ -2072,15 +2072,45 @@ func Test_runRename_readBack(t *testing.T) {
 
 // Test_accepted tests the accepted function with 100% coverage.
 //
-// Coverage: 100% (5 test cases covering all branches)
+// Coverage: 100% (6 test cases covering all branches)
 //
 // Test cases:
+//   - NotTaken: an entry the scanner will not have is reported in its own words
 //   - NoPrompt: an ordinary screen is left alone and costs one read
 //   - Refused: the prompt is answered no and the command fails saying so
 //   - Allowed: --allow-duplicate answers it yes and the command carries on
 //   - ReadError: a screen that cannot be read is reported
 //   - PressError: a no the scanner will not take says the prompt is still up
 func Test_accepted(t *testing.T) {
+	// Verify that a refusal is reported as one, rather than as a channel that
+	// was created and could not be named, and that the menus are left.
+	t.Run("NotTaken", func(t *testing.T) {
+		for address, reason := range map[string]string{"TGID:1234-5": "Bad TGID", "5000": "Out of Band"} {
+			var left bool
+			conn := fakeConn{reply: func(command string) (string, error) {
+				switch {
+				case command == "MSI":
+					left = true
+					return `<MenuInfo MenuType="TypeError"/>`, nil
+				case command == "GSI":
+					return `<ScannerInfo Mode="Scan Mode" V_Screen="scan"/>`, nil
+				case strings.HasPrefix(command, "KEY,"):
+					return "", nil
+				}
+				return "000," + reason + ",,,, Press Any Key ,", nil
+			}}
+
+			err := accepted(context.Background(), device.New(conn), true, "CASS FIRE", address)
+			want := fmt.Sprintf("the scanner refused %s, saying %q: nothing was created", address, reason)
+			if err == nil || err.Error() != want {
+				t.Errorf("accepted() = %v, want %q", err, want)
+			}
+			if !left {
+				t.Errorf("%s: the menus were not left", address)
+			}
+		}
+	})
+
 	// Verify that the ordinary case, where nothing is being asked, does nothing.
 	t.Run("NoPrompt", func(t *testing.T) {
 		conn := fakeConn{reply: func(command string) (string, error) {

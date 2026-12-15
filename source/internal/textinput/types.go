@@ -38,7 +38,8 @@ const inputType = "TypeInput"
 
 // keypad is the subset of that which can be pressed as a key in its own right.
 // The hyphen and the "i" are put in with soft keys that have not been found,
-// so a value needing either cannot be typed from here.
+// so a value needing either goes in only as a whole, and cannot be typed should
+// the scanner refuse that.
 const keypad = "0123456789."
 
 // numeric is the character set the scanner's number entry screens draw from.

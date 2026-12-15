@@ -654,8 +654,8 @@ func readLayout(ctx context.Context, client *device.Scanner, want layout) ([]are
 	}
 
 	// A quick check that this is an editor rather than something the walk
-	// landed on by accident. The listing cannot be used for anything more: it
-	// stops at twenty areas whatever the layout holds.
+	// landed on by accident. The listing is not used for anything more, because
+	// the colors of an area are only to be had by opening it.
 	if info, err := client.MenuInfo(ctx); err != nil {
 		return nil, fmt.Errorf("reading the areas of %s: %w", want.entry, err)
 	} else if len(info.Items) == 0 {

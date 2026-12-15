@@ -354,9 +354,8 @@ func TestChannels_LongDepartment(t *testing.T) {
 	system := ownSystem(t, list)
 	department := ownDepartment(t, system)
 
-	// Short names, because every character is a turn of the knob, and a short
-	// name makes the rows smaller, which needs more of them to overflow the
-	// reply. Twelve covers both.
+	// Short names make the rows smaller, so it takes more of them to run past one
+	// page. Twelve is still enough.
 	//
 	// --allow-duplicate because these frequencies are ordinary ones and this is
 	// somebody's radio: whether the scanner already has one of them in reach is
