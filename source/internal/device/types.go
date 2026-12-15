@@ -749,6 +749,11 @@ type ConvFrequency struct {
 // Discovery is what the scanner is doing while it runs a conventional discovery
 // session.
 type Discovery struct {
+	// Lower and Upper are the ends of the range being swept, as the scanner
+	// writes them.
+	Lower string `xml:"Lower,attr" json:"lower,omitempty"`
+	Upper string `xml:"Upper,attr" json:"upper,omitempty"`
+
 	// Frequency is the one being listened to at this instant, as the scanner
 	// writes it. It changes many times a second while nothing is heard.
 	Frequency string `xml:"Freq,attr" json:"frequency,omitempty"`

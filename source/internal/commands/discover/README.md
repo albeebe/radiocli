@@ -6,7 +6,7 @@ This package is the `discover` command: it sweeps a range of frequencies with th
 ## Why we use it?
 A scanner only plays what it has been programmed with, so the channels worth adding are the ones it never mentions. The radio can look for them itself, but only through its menus: a session has to be named, given a range, started, stopped, and its results read off another menu entirely.
 
-Its defaults also spoil the answer. Left alone, a session skips frequencies the scanner already knows, records audio to the memory card, and stops for good on the first signal that never ends. This package sets all three before every sweep. It measures how long each frequency was busy for itself, because the scanner's own figure counts recorded audio. And since sessions and runs are stored on the scanner, and deleting one does not delete the other, it removes both afterwards, checking the name at the top of the screen before it deletes anything.
+Its defaults also spoil the answer. Left alone, a session skips frequencies the scanner already knows, records audio to the memory card, and stops for good on the first signal that never ends. This package changes all three before every sweep, and only the last is left to the user, as `--timeout`. It measures how long each frequency was busy for itself, because the scanner's own figure counts recorded audio. And since sessions and runs are stored on the scanner, and deleting one does not delete the other, it removes both afterwards, checking the name at the top of the screen before it deletes anything. A sweep kept on purpose can be resumed, and then nothing is deleted, because the sweep was there first.
 
 ## How we use it?
 ```go
@@ -23,6 +23,9 @@ radiocli --device $SDS discover 150-160
 
 # Sweep for an hour and leave the session on the scanner.
 radiocli --device $SDS discover 150-160 --for 1h --keep
+
+# Carry that session on another day, showing only what is not programmed yet.
+radiocli --device $SDS discover --resume "RC 1215-134210" --new
 
 # The same answer for a script.
 radiocli --device $SDS discover 150-160 -o json

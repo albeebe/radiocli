@@ -504,7 +504,7 @@ func TestDiscovering(t *testing.T) {
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
-		want := Discovery{Frequency: " 154.355000MHz", Tone: "CTCSS 136.5Hz", Hits: "Hits:5"}
+		want := Discovery{Lower: " 150.000000MHz", Upper: " 160.000000MHz", Frequency: " 154.355000MHz", Tone: "CTCSS 136.5Hz", Hits: "Hits:5"}
 		if !info.Discovering() || info.Discovery != want {
 			t.Errorf("expected a run with %+v, got %v with %+v", want, info.Discovering(), info.Discovery)
 		}

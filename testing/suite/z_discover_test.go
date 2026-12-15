@@ -23,6 +23,7 @@ type discoverReport struct {
 		Hits      int      `json:"hits"`
 		Known     []string `json:"known"`
 	} `json:"found"`
+	LeftOut *int   `json:"leftOut"`
 	Session string `json:"session"`
 }
 
@@ -38,7 +39,8 @@ func TestDiscover(t *testing.T) {
 	t.Cleanup(func() { mustRun(t, "scan") })
 
 	var report discoverReport
-	res := mustJSON(t, &report, "discover", "162.3-162.6", "--for", "10s")
+	res := mustJSON(t, &report, "discover", "162.3-162.6", "--for", "10s",
+		"--modulation", "nfm", "--step", "12.5", "--timeout", "30s", "--new")
 
 	if report.Lower != "162.300000MHz" || report.Upper != "162.600000MHz" {
 		t.Errorf("swept %s to %s, wanted the range asked for", report.Lower, report.Upper)
@@ -54,6 +56,9 @@ func TestDiscover(t *testing.T) {
 			t.Errorf("reported %+v, wanted a frequency in the range with its hits", f)
 		}
 	}
+	if report.LeftOut == nil {
+		t.Error("leftOut is missing, though --new was given")
+	}
 	if report.Session != "" || strings.Contains(res.stderr, "Deleting the session failed") {
 		t.Errorf("the session %q was left on the scanner:\n%s", report.Session, res.stderr)
 	}
@@ -62,8 +67,11 @@ func TestDiscover(t *testing.T) {
 	}
 }
 
-// TestDiscover_Refused checks the ranges that cannot be swept, the last of which
-// only the scanner can refuse.
+// TestDiscover_Refused checks what cannot be swept. The last two are refused by
+// looking at the scanner, and the rest before it is asked anything.
+//
+// Keeping a sweep and resuming it is not tested here, because nothing in the tool
+// deletes a kept one and the suite leaves nothing behind.
 func TestDiscover_Refused(t *testing.T) {
 	needWrites(t)
 
@@ -72,6 +80,13 @@ func TestDiscover_Refused(t *testing.T) {
 	mustFail(t, "is not a range", "discover", "150")
 	mustFail(t, "does not go up", "discover", "160-150")
 	mustFail(t, "too short", "discover", "150-160", "--for", "0s")
+	mustFail(t, "name a range", "discover")
+	mustFail(t, "want one of auto, am", "discover", "150-160", "--modulation", "ssb")
+	mustFail(t, "want one of auto, 2.5", "discover", "150-160", "--step", "9")
+	mustFail(t, "want one of off, 10s", "discover", "150-160", "--timeout", "20s")
+	mustFail(t, "keeps its own range", "discover", "150-160", "--resume", "NO SUCH SWEEP")
+	mustFail(t, "keeps its own settings", "discover", "--resume", "NO SUCH SWEEP", "--step", "5")
+	mustFail(t, "to resume", "discover", "--resume", "NO SUCH SWEEP")
 	mustFail(t, "Out of Band", "discover", "5-160")
 
 	if inMenu(t) {

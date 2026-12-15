@@ -17,7 +17,8 @@ to scanning at the end. To run a sweep it creates a discovery session on the
 scanner, named for the date and time, such as `RC 1215-114355`, and deletes the
 session and its results when it is done. If that deletion fails, the command says
 so and names the session. Your favorites lists are read, to say which
-frequencies you already have, and never changed. Nothing is recorded and nothing
+frequencies you already have, and never changed. A sweep left there with `--keep`
+can be carried on later with `--resume`, and is not deleted. Nothing is recorded and nothing
 is written to your computer.
 
 It finds conventional channels. A trunked system shows up as the separate
@@ -30,15 +31,21 @@ It needs a scanner, so name one with `--device`.
 
 ```
 radiocli discover <lower>-<upper> [flags]
+radiocli discover --resume <name> [--for <length>] [--new]
 ```
 
 ## Parameters
 
 | Parameter | Required | Default | Description |
 | --------- | -------- | ------- | ----------- |
-| `<lower>-<upper>` | Yes | none | The range to sweep, as two frequencies in megahertz. |
+| `<lower>-<upper>` | Yes, unless `--resume` is given | none | The range to sweep, as two frequencies in megahertz. |
 | `--for` | No | `5m0s` | How long to sweep. |
 | `--keep` | No | `false` | Leave the session and its results on the scanner. |
+| `--modulation` | No | `auto` | How to listen. |
+| `--new` | No | `false` | Leave out frequencies already in a list you are scanning. |
+| `--resume` | No | none | Carry on a sweep left on the scanner. |
+| `--step` | No | `auto` | The distance between the frequencies it tries, in kilohertz. |
+| `--timeout` | No | `10s` | The longest to stay on one signal. |
 | `-h`, `--help` | No | none | Print the command's help and exit. |
 
 ### `<lower>-<upper>`
@@ -65,10 +72,63 @@ radiocli discover 150-160 --for 1h
 
 ### `--keep`
 
-Leaves the session and its results on the scanner, where you can look through
-them under `Discovery`. Without it both are deleted. Nothing in this tool
+Leaves the session and its results on the scanner, where `--resume` can carry the
+sweep on, and where you can look through them under `Discovery`. Without it both
+are deleted. Nothing in this tool
 deletes them later: use the scanner's own menus, and delete the results as well
 as the session, because deleting the session leaves them behind.
+
+### `--modulation`
+
+One of `auto`, `am`, `nfm`, `fm`, `wfm` or `fmb`, in any case. `auto` lets the
+scanner choose by frequency. Name one when you know what a band uses and the
+scanner chooses wrongly.
+
+```
+radiocli discover 118-137 --modulation am
+```
+
+### `--new`
+
+Leaves out every frequency that `KNOWN AS` would have named, and says on stderr
+how many that was. It still announces them as it hears them.
+
+It matches the frequency and nothing else. A known channel heard slightly off
+its own frequency counts as new, and so does one in a list the scanner would not
+send the whole of. The command names those lists on stderr.
+
+### `--resume`
+
+Carries on a sweep that was left on the scanner with `--keep`, adding to what it
+had found. Give the name that run printed. It can be the session, such as
+`RC 1215-134210`, or one run of it, such as `RC 1215-134210_RUN0001`. A session
+that was swept more than once needs the run, and the error lists them.
+
+The sweep keeps the range, modulation, step and time-out it was started with, so
+passing a range, `--modulation`, `--step` or `--timeout` as well is an error. It
+stays on the scanner afterwards whether or not `--keep` is given.
+
+`HITS` counts the whole sweep, earlier sittings included. `HEARD`, `TONE` and
+`SIGNAL` are measured by this command and cover this sitting only, so a
+frequency heard only earlier shows `0.0s`.
+
+```
+radiocli discover --resume "RC 1215-134210" --for 30m
+```
+
+### `--step`
+
+`auto`, or a distance in kilohertz: `2.5`, `3.125`, `5`, `6.25`, `7.5`, `8.33`,
+`10`, `12.5`, `15`, `20`, `25`, `50` or `100`. The unit can be written too, as in
+`12.5kHz`. `auto` lets the scanner choose by frequency. A larger step leaves more
+frequencies untried, so a channel between two steps can be missed.
+
+### `--timeout`
+
+`off`, `10s`, `30s` or `60s`. The scanner moves on from a signal after this long,
+and hears nothing else until then. With `off`, one signal that never ends holds
+the sweep until its time is up. It is not a limit on the whole command, which is
+`--for`.
 
 ### Global flags that change this command
 
@@ -112,6 +172,28 @@ None of these is in a list this scanner scans. The last was logged twice by the
 scanner and was gone both times before it could be measured. A strong signal can
 also be heard slightly off its own frequency, so three neighbors 5 kHz apart,
 like `157.735`, `157.740` and `157.745` here, can be one channel.
+
+Leaving out what you already have, with a weather channel in the list being
+scanned:
+
+```
+$ radiocli discover 162.5-162.55 --for 4s --new
+Sweeping 162.500000MHz to 162.550000MHz for 4s. Press Ctrl-C to stop early.
+Heard 162.525000MHz.
+Left out 1 already in a list being scanned.
+Nothing new was heard.
+```
+
+Carrying on a sweep that was left with `--keep`:
+
+```
+$ radiocli discover --resume "RC 1215-134210" --for 10s
+Resuming "RC 1215-134210_RUN0001" for 10s. Press Ctrl-C to stop early.
+Heard 162.525000MHz.
+The sweep is still on the scanner. Carry it on with --resume "RC 1215-134210_RUN0001".
+FREQUENCY      HITS  HEARD  TONE  SIGNAL   KNOWN AS
+162.525000MHz  3     9.0s   -     -89 dBm  POCAHONTAS COUNTY / WEATHER / SPRUCE KNOB WX
+```
 
 The same answer as JSON, over the weather channels:
 
@@ -162,8 +244,7 @@ Under `--output text`, the report is a table, longest heard first:
 | `KNOWN AS` | Where the frequency already is in the lists being scanned, as `system / department / channel`, or `system / site` for a trunked site. Several are separated by commas. `-` when it is in none of them. |
 
 `HEARD` counts only time spent on that frequency. The scanner moves on from a
-signal after ten seconds so that one which never stops cannot end the sweep, and
-it hears nothing else while it is on one.
+signal after `--timeout`, and hears nothing else while it is on one.
 
 `KNOWN AS` looks only at favorites lists that are switched on for scanning, and
 not at the full database. **The scanner will not send the whole of a long list.**
@@ -184,8 +265,9 @@ Under `--output json`, stdout holds one object:
 | `found[].tone` | string | The tone or code decoded. Absent when there was none. |
 | `found[].signal` | number or null | The strongest reading in dBm. `null` when it could not be measured. |
 | `found[].known` | array | Each place the frequency already is. Empty when it is in none. |
+| `leftOut` | number | How many `--new` left out of `found`. Absent without `--new`. |
 | `unchecked` | array | The lists the scanner would not send the whole of. |
-| `session` | string | The session left on the scanner. Absent when it was deleted. |
+| `session` | string | The name to give `--resume`. Absent when the session was deleted. |
 
 ## Errors
 
@@ -198,7 +280,14 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: reading the bottom of the range: <detail>` | The first frequency is not a number of megahertz. The same message says `the top` for the second. | Correct it. |
 | `error: "<text>" does not go up: want the lower frequency first, such as 150-160` | The two are the wrong way round or the same. | Swap them. |
 | `error: --for <length> is too short: want at least 1s` | The sweep would be over before it started. | Pass `1s` or longer. |
-| `error: accepts 1 arg(s), received 0` | No range was given. | Pass one. |
+| `error: name a range to sweep, such as 150-160, or a session to carry on with --resume` | Neither was given. | Pass one of them. |
+| `error: --modulation "<text>" is not one the scanner has: want one of auto, am, nfm, fm, wfm, fmb` | The scanner has no such setting. `--step` and `--timeout` are refused the same way, each listing its own values. | Use one listed. |
+| `error: --resume needs the name of a session left on the scanner` | `--resume` was given an empty name. | Pass the name printed by the run that used `--keep`. |
+| `error: a resumed sweep keeps its own range: leave out "<range>"` | A range was given with `--resume`. | Leave it out, or start a new sweep without `--resume`. |
+| `error: a resumed sweep keeps its own settings: leave out --<flag>` | A setting was given with `--resume`. | Leave it out. |
+| `error: nothing to resume: the scanner holds no discovery results` | No sweep was left on the scanner. | Start one with `--keep`. |
+| `error: no sweep called "<name>" to resume: the scanner holds <list>` | None has that name. | Use one of those listed. |
+| `error: "<name>" was swept more than once: name one of <list>` | The session has several runs. | Use one of those listed. |
 | `error: the scanner will not sweep to or from <frequency> MHz: the scanner answered "Out of Band Press Any Key"` | The scanner does not cover that frequency. | Choose a range it covers. |
 | `error: the scanner stopped answering during the sweep: <detail>` | Ten readings in a row failed. | Check the cable, then run [`scan`](scan.md). |
 | `error: <detail naming a menu entry>` | The scanner did not show a menu where it was expected. The session is deleted if it can be, and named on stderr if not. | Run [`scan`](scan.md), then try again. |

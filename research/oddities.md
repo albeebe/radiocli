@@ -298,6 +298,14 @@ the session's `Set Record Duration`, 30 seconds unless changed, and is `0s` for
 everything when that is `None`. A weather broadcast listened to for two minutes
 was logged as 30 seconds.
 
+### A discovery run keeps the settings it started with
+
+*2026-12-15*
+
+Changing a session's step and modulation and then resuming one of its runs
+changes nothing: the run carries on with the old ones. A new run of the session
+uses the new ones. The live hit count does carry over when a run is resumed.
+
 ### Deleting a discovery session leaves its runs
 
 *2026-12-15*

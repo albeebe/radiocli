@@ -144,6 +144,9 @@ func DiscoverySessions(doc string) ([]DiscoverySession, error) {
 			Name:             e.Get("Name"),
 			Lower:            e.Get("Lower"),
 			Upper:            e.Get("Upper"),
+			Modulation:       e.Get("Mod"),
+			Step:             e.Get("Step"),
+			TimeOut:          e.Get("TimeOutTimer"),
 			ComparesDatabase: e.Is("CompareDB", "On"),
 		})
 	}

@@ -644,8 +644,8 @@ Explored 2026-12-15. Nothing runs until `Start Discovery` is chosen.
 | Start Discovery | starts the run | yes |
 | Edit Session Name | `TypeInput`, up to 32 characters | no |
 | Set Limit Frequencies | `Set Lower Limit`, then `Set Upper Limit` | yes |
-| Set Modulation | not recorded | no |
-| Set Step | not recorded | no |
+| Set Modulation | `Auto`, `AM`, `NFM`, `FM`, `WFM`, `FMB` | yes |
+| Set Step | `Auto`, then 2.5, 3.125, 5, 6.25, 7.5, 8.33, 10, 12.5, 15, 20, 25, 50 and 100 kHz | yes |
 | Set Delay | `0 sec` to `5 sec`, default `2 sec` | yes |
 | Set Logging | `All`, `New Only` | yes |
 | Set Compare to Database | `On`, `Off`, default `On` | yes |
@@ -672,8 +672,9 @@ One of the four screens `MSI` cannot identify, despite being an ordinary menu.
 | Conv Discovery Results | readout, empty with no sessions | yes |
 
 With runs stored, `Conv Discovery Results` lists them, and each opens a menu
-titled with the run's name: `Review Run Results`, `Restart`, `Resume`, `Delete
-this Run`, a rename and an information entry. `Review Run Results` holds
+titled with the run's name: `Review Run Results`, `Restart this Run`, `Resume
+this Run`, `Delete this Run`, `Rename this Run` and `Run Information`. Resuming
+asks `Do you want to resume?` first, `E` for yes, then adds to the same run. `Review Run Results` holds
 `Summary`, one row per frequency written ` 31s   87hit 156.080000`, and `Detail`,
 one row per hit. A run that logged nothing draws `No Run Results` in place of
 the summary, with an empty document.

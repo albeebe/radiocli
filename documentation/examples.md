@@ -207,13 +207,15 @@ radiocli --device $SDS audio listen                  # in another, at the same t
 ```
 radiocli discover 150-160                         # five minutes          (writes)
 radiocli discover 150-160 --for 1h                # catches quiet ones    (writes)
-radiocli discover 450-470 -o json | jq -r '.found[] | select(.known == []) | .frequency'
+radiocli discover 450-470 --new                   # only what you lack    (writes)
+radiocli discover 150-160 --keep                  # leave it to carry on  (writes)
+radiocli discover --resume "RC 1215-134210"       # carry it on           (writes)
 ```
 
 `discover` sweeps the range and lists every frequency it heard, busiest first.
 `KNOWN AS` names the channel when the frequency is already in a list you are
 scanning. Stop early with Ctrl-C and it still prints what it found. The scanner
-goes back to scanning afterwards and nothing is left on it.
+goes back to scanning afterwards, and nothing is left on it without `--keep`.
 
 ## Listening to the weather
 

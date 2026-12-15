@@ -11,10 +11,11 @@
 // session has to be created and configured in the menus, and its results are
 // read back out of them.
 //
-// Three of its defaults are wrong for this, and all three are changed on every
-// session. It leaves out frequencies already in its database, it records audio
+// Three of its defaults are wrong for this, and are changed on every session. It
+// leaves out frequencies already in its database, it records audio
 // to the memory card, and it stays for good on a signal that never ends. See
-// compareSetting.
+// compareSetting
+// and defaultTimeOut.
 //
 // The times a run reports are no use here. They count recorded audio, stop at
 // the recording limit, and are zero when nothing is recorded. So how long each
@@ -23,7 +24,9 @@
 //
 // A session is a thing stored on the scanner, and so is each run of one, and
 // deleting the session leaves its runs behind. This deletes both, whatever ended
-// the sweep, and checks the title of the screen before it deletes anything.
+// the sweep, and checks the title of the screen before it deletes anything. A
+// sweep that was resumed is the exception. It was there before this ran, so it is
+// never deleted.
 package discover
 
 import (
@@ -55,11 +58,11 @@ import (
 // Returns:
 //   - the "discover" command
 func New(app *appcontext.App) *cobra.Command {
-	var length time.Duration
-	var keep bool
+	var o options
+	var modulation, step, timeOut string
 
 	cmd := &cobra.Command{
-		Use:   "discover <lower>-<upper>",
+		Use:   "discover [<lower>-<upper>]",
 		Short: "Sweep a range and list the frequencies in use",
 		Long: "Discover sweeps a range of frequencies and lists the ones that were in use,\n" +
 			"marking those already in a favorites list you are scanning.\n\n" +
@@ -69,23 +72,59 @@ func New(app *appcontext.App) *cobra.Command {
 			"It stops the scanner scanning while it runs and returns it afterwards. The\n" +
 			"discovery session it creates on the scanner is deleted at the end, unless\n" +
 			"--keep is given. Your favorites lists are only read.\n\n" +
+			"A sweep left with --keep can be carried on later with --resume and the name\n" +
+			"it was given. It keeps the range and settings it was started with, so no\n" +
+			"range is given with it.\n\n" +
 			"It finds conventional channels. A trunked system shows up as the separate\n" +
 			"frequencies it transmits on, with nothing to say they belong together.",
-		Args: cobra.ExactArgs(1),
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			lower, upper, err := parseRange(args[0])
-			if err != nil {
+			if o.length < time.Second {
+				return fmt.Errorf("--for %s is too short: want at least 1s", o.length)
+			}
+
+			if cmd.Flags().Changed("resume") {
+				if strings.TrimSpace(o.resume) == "" {
+					return fmt.Errorf("--resume needs the name of a session left on the scanner")
+				}
+				if len(args) > 0 {
+					return fmt.Errorf("a resumed sweep keeps its own range: leave out %q", args[0])
+				}
+				for _, flag := range []string{"modulation", "step", "timeout"} {
+					if cmd.Flags().Changed(flag) {
+						return fmt.Errorf("a resumed sweep keeps its own settings: leave out --%s", flag)
+					}
+				}
+				return run(cmd.Context(), app, o)
+			}
+
+			if len(args) == 0 {
+				return fmt.Errorf("name a range to sweep, such as 150-160, or a session to carry on with --resume")
+			}
+			var err error
+			if o.lower, o.upper, err = parseRange(args[0]); err != nil {
 				return err
 			}
-			if length < time.Second {
-				return fmt.Errorf("--for %s is too short: want at least 1s", length)
+			if o.modulation, err = parseModulation(modulation); err != nil {
+				return err
 			}
-			return run(cmd.Context(), app, lower, upper, length, keep)
+			if o.step, err = parseStep(step); err != nil {
+				return err
+			}
+			if o.timeOut, err = parseTimeOut(timeOut); err != nil {
+				return err
+			}
+			return run(cmd.Context(), app, o)
 		},
 	}
 
-	cmd.Flags().DurationVar(&length, "for", defaultFor, "how long to sweep, such as 90s or 1h")
-	cmd.Flags().BoolVar(&keep, "keep", false, "leave the session and its results on the scanner")
+	cmd.Flags().DurationVar(&o.length, "for", defaultFor, "how long to sweep, such as 90s or 1h")
+	cmd.Flags().BoolVar(&o.keep, "keep", false, "leave the session and its results on the scanner")
+	cmd.Flags().StringVar(&modulation, "modulation", auto, "how to listen: "+strings.ToLower(strings.Join(modulations, ", ")))
+	cmd.Flags().BoolVar(&o.newOnly, "new", false, "leave out frequencies already in a list you are scanning")
+	cmd.Flags().StringVar(&o.resume, "resume", "", "carry on the sweep left on the scanner under this name")
+	cmd.Flags().StringVar(&step, "step", auto, "distance between frequencies in kHz: "+offered(steps))
+	cmd.Flags().StringVar(&timeOut, "timeout", defaultTimeOut, "longest to stay on one signal: "+offered(timeOuts))
 	return cmd
 }
 
@@ -95,7 +134,7 @@ func New(app *appcontext.App) *cobra.Command {
 //   - ctx: context the run was given, which may already be cancelled
 //   - app: the application context notes are written through
 //   - client: the scanner to tidy
-//   - session: the session the run may have created
+//   - session: the session the run may have created, empty when it created none
 //   - cause: what went wrong
 //
 // Returns:
@@ -104,7 +143,9 @@ func abandon(ctx context.Context, app *appcontext.App, client *device.Scanner, s
 	ctx, cancel := wrapUp(ctx)
 	defer cancel()
 
-	if err := remove(ctx, client, session); err != nil {
+	if session == "" {
+		// Nothing to delete. A sweep that was being resumed is not this run's.
+	} else if err := remove(ctx, client, session); err != nil {
 		app.Notef("The session %q may still be on the scanner: %v\n", session, err)
 	}
 	if err := resume(ctx, client); err != nil {
@@ -208,13 +249,12 @@ func combine(rows []string, s sweep, known channelMap) []found {
 //   - ctx: context for cancellation and timeouts
 //   - client: the scanner to create it on
 //   - session: what to call it
-//   - lower: the bottom of the range
-//   - upper: the top of the range
+//   - o: the range and settings to give it
 //
 // Returns:
 //   - error if the menus cannot be walked, the scanner does not receive the
 //     range, or the session it stored is not the one asked for
-func create(ctx context.Context, client *device.Scanner, session string, lower, upper device.Frequency) error {
+func create(ctx context.Context, client *device.Scanner, session string, o options) error {
 	if err := toSessions(ctx, client); err != nil {
 		return err
 	}
@@ -234,7 +274,7 @@ func create(ctx context.Context, client *device.Scanner, session string, lower, 
 	for _, limit := range []struct {
 		value device.Frequency
 		next  string // The screen that opens once the limit is taken
-	}{{lower, upperLimitTitle}, {upper, session}} {
+	}{{o.lower, upperLimitTitle}, {o.upper, session}} {
 		if err := textinput.Set(ctx, client, digits(limit.value)); err != nil {
 			return fmt.Errorf("setting the range: %w", err)
 		}
@@ -246,7 +286,9 @@ func create(ctx context.Context, client *device.Scanner, session string, lower, 
 	for _, setting := range []struct{ entry, value string }{
 		{compareEntry, compareSetting},
 		{recordEntry, recordSetting},
-		{timeOutEntry, timeOutSetting},
+		{modulationEntry, o.modulation},
+		{stepEntry, o.step.entry},
+		{timeOutEntry, o.timeOut.entry},
 	} {
 		if err := menus.Select(ctx, client, setting.entry); err != nil {
 			return fmt.Errorf("opening %q: %w", setting.entry, err)
@@ -259,7 +301,7 @@ func create(ctx context.Context, client *device.Scanner, session string, lower, 
 		}
 	}
 
-	return verify(ctx, client, session, lower, upper)
+	return verify(ctx, client, session, o)
 }
 
 // digits writes a frequency as the scanner's limit screens hold one: megahertz,
@@ -272,6 +314,40 @@ func create(ctx context.Context, client *device.Scanner, session string, lower, 
 //   - the frequency as digits and a point
 func digits(f device.Frequency) string {
 	return strconv.FormatFloat(f.MHz(), 'f', 6, 64)
+}
+
+// findRun finds the one run that a name given to --resume means.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to look on
+//   - name: the name of a session or of a run
+//
+// Returns:
+//   - the run's full name
+//   - error if the menus cannot be walked, or the name means no run or several
+func findRun(ctx context.Context, client *device.Scanner, name string) (string, error) {
+	_, empty, err := toRuns(ctx, client)
+	if err != nil {
+		return "", err
+	}
+	if empty {
+		return "", fmt.Errorf("nothing to resume: the scanner holds no discovery results")
+	}
+
+	// Read off the screen rather than from the listing, which can be cut short.
+	names, err := menus.Entries(ctx, client)
+	if err != nil {
+		return "", fmt.Errorf("reading the results: %w", err)
+	}
+	switch runs := runsOf(names, name); len(runs) {
+	case 0:
+		return "", fmt.Errorf("no sweep called %q to resume: the scanner holds %s", name, strings.Join(names, ", "))
+	case 1:
+		return runs[0], nil
+	default:
+		return "", fmt.Errorf("%q was swept more than once: name one of %s", name, strings.Join(runs, ", "))
+	}
 }
 
 // knownChannels reads the frequency of every channel the scanner is set up to
@@ -369,6 +445,12 @@ func knownChannels(ctx context.Context, client *device.Scanner) (channelMap, err
 // Returns:
 //   - true the first time a signal is heard on a frequency
 func (s *sweep) note(info device.ScannerInfo, since time.Duration) bool {
+	if f, err := device.ParseFrequency(info.Discovery.Lower); err == nil {
+		s.lower = f
+	}
+	if f, err := device.ParseFrequency(info.Discovery.Upper); err == nil {
+		s.upper = f
+	}
 	if n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(info.Discovery.Hits), "Hits:")); err == nil {
 		s.logged = max(s.logged, n)
 	}
@@ -399,6 +481,21 @@ func (s *sweep) note(info device.ScannerInfo, since time.Duration) bool {
 		}
 	}
 	return !seen
+}
+
+// offered lists the values a setting takes, as they are typed.
+//
+// Parameters:
+//   - choices: the values
+//
+// Returns:
+//   - the values separated by commas
+func offered(choices []choice) string {
+	typed := make([]string, 0, len(choices))
+	for _, c := range choices {
+		typed = append(typed, c.typed)
+	}
+	return strings.Join(typed, ", ")
 }
 
 // opened waits for a menu to open, or for the notice the scanner shows in place
@@ -439,6 +536,24 @@ func opened(ctx context.Context, client *device.Scanner, notice string) (device.
 		}
 	}
 	return device.MenuInfo{}, false, fmt.Errorf("the scanner did not finish opening the menu")
+}
+
+// parseModulation reads the way to listen.
+//
+// Parameters:
+//   - text: the modulation as it was typed, in any case
+//
+// Returns:
+//   - the modulation as the scanner spells it
+//   - error if the scanner has no such one
+func parseModulation(text string) (string, error) {
+	for _, m := range modulations {
+		if strings.EqualFold(strings.TrimSpace(text), m) {
+			return m, nil
+		}
+	}
+	return "", fmt.Errorf("--modulation %q is not one the scanner has: want one of %s",
+		text, strings.ToLower(strings.Join(modulations, ", ")))
 }
 
 // parseRange reads "<lower>-<upper>" into two frequencies.
@@ -494,6 +609,50 @@ func parseRow(row string) (int, device.Frequency, bool) {
 		return 0, 0, false
 	}
 	return hits, f, true
+}
+
+// parseStep reads the distance between frequencies.
+//
+// Parameters:
+//   - text: the step as it was typed, in kilohertz with or without the unit
+//
+// Returns:
+//   - the step
+//   - error if the scanner has no such one
+func parseStep(text string) (choice, error) {
+	typed := strings.ToLower(strings.TrimSpace(text))
+	number, numberErr := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(typed, "khz")), 64)
+	for _, c := range steps {
+		if typed == c.typed {
+			return c, nil
+		}
+		if value, err := strconv.ParseFloat(c.typed, 64); err == nil && numberErr == nil && value == number {
+			return c, nil
+		}
+	}
+	return choice{}, fmt.Errorf("--step %q is not one the scanner has: want one of %s", text, offered(steps))
+}
+
+// parseTimeOut reads how long to stay on one signal.
+//
+// Parameters:
+//   - text: the length as it was typed, such as "30s" or "off"
+//
+// Returns:
+//   - the length
+//   - error if the scanner has no such one
+func parseTimeOut(text string) (choice, error) {
+	typed := strings.ToLower(strings.TrimSpace(text))
+	length, lengthErr := time.ParseDuration(typed)
+	for _, c := range timeOuts {
+		if typed == c.typed {
+			return c, nil
+		}
+		if value, err := time.ParseDuration(c.typed); err == nil && lengthErr == nil && value == length {
+			return c, nil
+		}
+	}
+	return choice{}, fmt.Errorf("--timeout %q is not one the scanner has: want one of %s", text, offered(timeOuts))
 }
 
 // pause waits, or stops waiting when the context ends.
@@ -612,13 +771,21 @@ func renderReport(app *appcontext.App, r report) error {
 			strings.Join(r.Unchecked, ", "))
 	}
 	if r.Session != "" {
-		app.Notef("The session %q is still on the scanner, under Discovery.\n", r.Session)
+		app.Notef("The sweep is still on the scanner. Carry it on with --resume %q.\n", r.Session)
+	}
+
+	if r.LeftOut != nil && *r.LeftOut > 0 {
+		app.Notef("Left out %d already in a list being scanned.\n", *r.LeftOut)
 	}
 
 	if app.Config.Output == appcontext.OutputJSON {
 		return render.JSON(app.Stdout, r)
 	}
 	if len(r.Found) == 0 {
+		if r.LeftOut != nil && *r.LeftOut > 0 {
+			app.Notef("Nothing new was heard.\n")
+			return nil
+		}
 		app.Notef("Nothing was heard.\n")
 		return nil
 	}
@@ -641,7 +808,7 @@ func renderReport(app *appcontext.App, r report) error {
 // Parameters:
 //   - ctx: context for cancellation and timeouts
 //   - client: the scanner to read
-//   - session: the session that was run
+//   - session: the session or run whose summary to read
 //   - s: what was seen during the sweep, which says how many rows to expect
 //
 // Returns:
@@ -705,21 +872,58 @@ func resume(ctx context.Context, client *device.Scanner) error {
 	return err
 }
 
-// run sweeps a range and reports what was in use.
+// resumeRun carries on a run left on the scanner, and waits for it to be going.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to run it on
+//   - name: the run's full name
+//
+// Returns:
+//   - error if the run cannot be opened, the scanner does not ask whether to
+//     resume it, or it is not running once the polls run out
+func resumeRun(ctx context.Context, client *device.Scanner, name string) error {
+	opened, err := toRun(ctx, client, name)
+	if err != nil {
+		return err
+	}
+	if opened != name {
+		return fmt.Errorf("the scanner no longer lists %q", name)
+	}
+	if err := menus.Select(ctx, client, resumeRunEntry); err != nil {
+		return fmt.Errorf("resuming the sweep: %w", err)
+	}
+
+	for poll := 0; poll < titlePolls; poll++ {
+		shown, err := client.Display(ctx)
+		if err != nil {
+			return fmt.Errorf("resuming the sweep: %w", err)
+		}
+		if strings.Contains(shown.String(), resumePrompt) {
+			if err := menus.Confirm(ctx, client); err != nil {
+				return fmt.Errorf("resuming the sweep: %w", err)
+			}
+			return until(ctx, client, "the scanner did not start sweeping", device.ScannerInfo.Discovering)
+		}
+		if err := pause(ctx, screenGap); err != nil {
+			return err
+		}
+	}
+	return fmt.Errorf("the scanner did not ask whether to resume the sweep")
+}
+
+// run sweeps and reports what was in use.
 //
 // Parameters:
 //   - ctx: context for cancellation, which ends the sweep early rather than
 //     abandoning it
 //   - app: the application context the scanner and the output are taken from
-//   - lower: the bottom of the range
-//   - upper: the top of the range
-//   - length: how long to sweep
-//   - keep: leave the session on the scanner afterwards
+//   - o: what to sweep and how
 //
 // Returns:
-//   - error if the scanner cannot be reached, the session cannot be created or
-//     run, its results cannot be read, or the report cannot be written
-func run(ctx context.Context, app *appcontext.App, lower, upper device.Frequency, length time.Duration, keep bool) error {
+//   - error if the scanner cannot be reached, the sweep cannot be set up or run,
+//     its results cannot be read, or the report cannot be written
+func run(ctx context.Context, app *appcontext.App, o options) error {
 	client, err := app.Device(ctx)
 	if err != nil {
 		return err
@@ -730,18 +934,36 @@ func run(ctx context.Context, app *appcontext.App, lower, upper device.Frequency
 		return err
 	}
 
-	session := now().Format(sessionLayout)
-	if err := create(ctx, client, session, lower, upper); err != nil {
-		return abandon(ctx, app, client, session, err)
-	}
-	if err := start(ctx, client, session); err != nil {
-		return abandon(ctx, app, client, session, err)
+	// name is what the results are found by, and made is the session this run
+	// has to clean up after, which is empty when it created none.
+	var name, made string
+	if o.resume != "" {
+		if name, err = findRun(ctx, client, strings.TrimSpace(o.resume)); err != nil {
+			return abandon(ctx, app, client, "", err)
+		}
+		if err := resumeRun(ctx, client, name); err != nil {
+			return abandon(ctx, app, client, "", err)
+		}
+		app.Notef("Resuming %q for %s. Press Ctrl-C to stop early.\n", name, o.length)
+	} else {
+		name = now().Format(sessionLayout)
+		made = name
+		if err := create(ctx, client, name, o); err != nil {
+			return abandon(ctx, app, client, made, err)
+		}
+		if err := start(ctx, client, name); err != nil {
+			return abandon(ctx, app, client, made, err)
+		}
+		app.Notef("Sweeping %s to %s for %s. Press Ctrl-C to stop early.\n", written(o.lower), written(o.upper), o.length)
 	}
 
-	app.Notef("Sweeping %s to %s for %s. Press Ctrl-C to stop early.\n", written(lower), written(upper), length)
-	swept, err := watch(ctx, app, client, length)
+	swept, err := watch(ctx, app, client, o.length)
 	if err != nil {
-		return abandon(ctx, app, client, session, err)
+		return abandon(ctx, app, client, made, err)
+	}
+	if made != "" {
+		// Known without being told, and the scanner may not have had time to.
+		swept.lower, swept.upper = o.lower, o.upper
 	}
 	if swept.early != "" {
 		app.Notef("Stopped after %s: %s.\n", swept.elapsed.Round(time.Second), swept.early)
@@ -752,26 +974,32 @@ func run(ctx context.Context, app *appcontext.App, lower, upper device.Frequency
 	defer cancel()
 
 	if err := stop(after, client); err != nil {
-		return abandon(after, app, client, session, err)
+		return abandon(after, app, client, made, err)
 	}
-	rows, err := results(after, client, session, swept)
+	rows, err := results(after, client, name, swept)
 	if err != nil {
-		return abandon(after, app, client, session, err)
+		return abandon(after, app, client, made, err)
 	}
 
 	r := report{
-		Lower:     written(lower),
-		Upper:     written(upper),
+		Lower:     written(swept.lower),
+		Upper:     written(swept.upper),
 		Seconds:   math.Round(swept.elapsed.Seconds()),
 		Found:     combine(rows, swept, known),
 		Unchecked: append([]string{}, known.short...),
-		Session:   session,
+		Session:   name,
+	}
+	if o.newOnly {
+		heard := len(r.Found)
+		r.Found = unknown(r.Found)
+		out := heard - len(r.Found)
+		r.LeftOut = &out
 	}
 
 	// The answer is in hand by now, so nothing that goes wrong in tidying up is
 	// allowed to lose it.
-	if !keep {
-		if err := remove(after, client, session); err != nil {
+	if made != "" && !o.keep {
+		if err := remove(after, client, made); err != nil {
 			app.Notef("Deleting the session failed: %v\n", err)
 		} else {
 			r.Session = ""
@@ -783,21 +1011,22 @@ func run(ctx context.Context, app *appcontext.App, lower, upper device.Frequency
 	return renderReport(app, r)
 }
 
-// runOf picks a session's run out of a list of runs.
+// runsOf picks out of a list of runs the ones a name means.
 //
 // Parameters:
 //   - names: the runs the scanner holds
-//   - session: the session wanted
+//   - name: a session, which means every run of it, or one run
 //
 // Returns:
-//   - the name of the first run of that session, empty when there is none
-func runOf(names []string, session string) string {
-	for _, name := range names {
-		if strings.HasPrefix(name, session+runSuffix) {
-			return name
+//   - the runs it means, in the order given
+func runsOf(names []string, name string) []string {
+	var runs []string
+	for _, n := range names {
+		if n == name || strings.HasPrefix(n, name+runSuffix) {
+			runs = append(runs, n)
 		}
 	}
-	return ""
+	return runs
 }
 
 // start runs a session, and waits for the scanner to be running it.
@@ -872,53 +1101,67 @@ func stored(ctx context.Context, client *device.Scanner, session string) (*catal
 	return nil, whole, nil
 }
 
-// toRun opens the menu of a session's run.
+// toRun opens the menu of a run.
 //
 // Parameters:
 //   - ctx: context for cancellation and timeouts
 //   - client: the scanner to drive
-//   - session: the session whose run to open
+//   - want: the session whose first run to open, or the run itself
 //
 // Returns:
-//   - the run's name, empty when the session has none
+//   - the run's name, empty when there is none
 //   - error if the menus cannot be walked or the runs cannot be read
-func toRun(ctx context.Context, client *device.Scanner, session string) (string, error) {
-	if err := client.OpenMenu(ctx, device.MenuTop, ""); err != nil {
-		return "", fmt.Errorf("opening the menus: %w", err)
-	}
-	for _, entry := range []string{discoveryEntry, reviewEntry, resultsEntry} {
-		if err := menus.Select(ctx, client, entry); err != nil {
-			return "", fmt.Errorf("looking for the results: %w", err)
-		}
-	}
-
-	info, empty, err := opened(ctx, client, noRunsNotice)
-	if err != nil {
-		return "", fmt.Errorf("reading the results: %w", err)
-	}
-	if empty {
-		return "", nil
+func toRun(ctx context.Context, client *device.Scanner, want string) (string, error) {
+	info, empty, err := toRuns(ctx, client)
+	if err != nil || empty {
+		return "", err
 	}
 
 	names := make([]string, 0, len(info.Items))
 	for _, item := range info.Items {
 		names = append(names, strings.TrimSpace(item.Name))
 	}
-	name := runOf(names, session)
-	if name == "" {
+	runs := runsOf(names, want)
+	if len(runs) == 0 {
 		// The listing may have been cut short, and the screen never is.
 		if names, err = menus.Entries(ctx, client); err != nil {
 			return "", fmt.Errorf("reading the results: %w", err)
 		}
-		if name = runOf(names, session); name == "" {
+		if runs = runsOf(names, want); len(runs) == 0 {
 			return "", nil
 		}
 	}
 
-	if err := menus.Select(ctx, client, name); err != nil {
+	if err := menus.Select(ctx, client, runs[0]); err != nil {
 		return "", fmt.Errorf("opening the results: %w", err)
 	}
-	return name, awaitTitle(ctx, client, name)
+	return runs[0], awaitTitle(ctx, client, runs[0])
+}
+
+// toRuns opens the list of runs.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to drive
+//
+// Returns:
+//   - the list, as much of it as the scanner will give
+//   - true when the scanner holds no runs, and shows a notice instead
+//   - error if the menus cannot be walked or the list does not open
+func toRuns(ctx context.Context, client *device.Scanner) (device.MenuInfo, bool, error) {
+	if err := client.OpenMenu(ctx, device.MenuTop, ""); err != nil {
+		return device.MenuInfo{}, false, fmt.Errorf("opening the menus: %w", err)
+	}
+	for _, entry := range []string{discoveryEntry, reviewEntry, resultsEntry} {
+		if err := menus.Select(ctx, client, entry); err != nil {
+			return device.MenuInfo{}, false, fmt.Errorf("looking for the results: %w", err)
+		}
+	}
+	info, empty, err := opened(ctx, client, noRunsNotice)
+	if err != nil {
+		return device.MenuInfo{}, false, fmt.Errorf("reading the results: %w", err)
+	}
+	return info, empty, nil
 }
 
 // toSessions opens the list of discovery sessions.
@@ -939,6 +1182,23 @@ func toSessions(ctx context.Context, client *device.Scanner) error {
 		}
 	}
 	return nil
+}
+
+// unknown leaves out the frequencies that are already being scanned.
+//
+// Parameters:
+//   - all: every frequency found
+//
+// Returns:
+//   - the ones in no list, in the order given
+func unknown(all []found) []found {
+	kept := []found{}
+	for _, f := range all {
+		if len(f.Known) == 0 {
+			kept = append(kept, f)
+		}
+	}
+	return kept
 }
 
 // until waits for the scanner to be doing something.
@@ -970,13 +1230,12 @@ func until(ctx context.Context, client *device.Scanner, failure string, done fun
 //   - ctx: context for cancellation and timeouts
 //   - client: the scanner to ask
 //   - session: the session's name
-//   - lower: the bottom of the range it should have
-//   - upper: the top of the range it should have
+//   - o: the range and settings it should have
 //
 // Returns:
-//   - error if the session is missing, has another range, or would leave out
+//   - error if the session is missing, has another range or setting, or would leave out
 //     frequencies the scanner already knows
-func verify(ctx context.Context, client *device.Scanner, session string, lower, upper device.Frequency) error {
+func verify(ctx context.Context, client *device.Scanner, session string, o options) error {
 	s, whole, err := stored(ctx, client, session)
 	if err != nil {
 		return err
@@ -993,9 +1252,18 @@ func verify(ctx context.Context, client *device.Scanner, session string, lower, 
 
 	low, lowErr := device.ParseFrequency(s.Lower)
 	high, highErr := device.ParseFrequency(s.Upper)
-	if lowErr != nil || highErr != nil || low != lower || high != upper {
+	if lowErr != nil || highErr != nil || low != o.lower || high != o.upper {
 		return fmt.Errorf("the scanner set the range to %s-%s rather than %s-%s",
-			s.Lower, s.Upper, written(lower), written(upper))
+			s.Lower, s.Upper, written(o.lower), written(o.upper))
+	}
+	for _, setting := range []struct{ entry, got, want string }{
+		{modulationEntry, s.Modulation, o.modulation},
+		{stepEntry, s.Step, o.step.stored},
+		{timeOutEntry, s.TimeOut, o.timeOut.stored},
+	} {
+		if !strings.EqualFold(setting.got, setting.want) {
+			return fmt.Errorf("the scanner has %q at %q rather than %q", setting.entry, setting.got, setting.want)
+		}
 	}
 	if s.ComparesDatabase {
 		return fmt.Errorf("the scanner did not switch %q off: frequencies it already knows would be left out",

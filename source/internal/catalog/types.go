@@ -136,6 +136,16 @@ type DiscoverySession struct {
 	Lower string `json:"lower"`
 	Upper string `json:"upper"`
 
+	// Modulation is how it listens, such as "NFM", or "Auto".
+	Modulation string `json:"modulation"`
+
+	// Step is the distance between the frequencies it tries, in hertz, or
+	// "Auto". The scanner writes 8.33 kHz as "8333".
+	Step string `json:"step"`
+
+	// TimeOut is how long it stays on one signal, such as "10 sec", or "Off".
+	TimeOut string `json:"timeOut"`
+
 	// ComparesDatabase reports whether the session leaves out frequencies the
 	// scanner's database already holds.
 	ComparesDatabase bool `json:"comparesDatabase"`

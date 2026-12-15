@@ -202,7 +202,8 @@ func TestDiscoverySessions(t *testing.T) {
 		}
 
 		want := []DiscoverySession{
-			{Name: "GREEN BANK", Lower: "150.000000MHz", Upper: "160.000000MHz", ComparesDatabase: true},
+			{Name: "GREEN BANK", Lower: "150.000000MHz", Upper: "160.000000MHz",
+				Modulation: "Auto", Step: "Auto", TimeOut: "Off", ComparesDatabase: true},
 			{Name: "CASS", Lower: "0.000000MHz", Upper: "0.000000MHz"},
 		}
 		if len(sessions) != 2 || sessions[0] != want[0] || sessions[1] != want[1] {

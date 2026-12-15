@@ -774,6 +774,9 @@ Sending a channel index of all ones (`0xFFFFFFFF`) starts scanning from the top
 channel, which is the reliable way to say "just start scanning" without knowing
 where the radio currently is. That is what releases a hold.
 
+`GLT,CNV_DISCOV` gives a session's step in hertz, as `12500`, with 8.33 kHz as
+`8333`, or `Auto`. While it runs, `GSI` writes it differently: `25kHz` for `25000`.
+
 `CDIS_MODE` takes the session's name as it was typed and starts it, from
 scanning. `JPM,SCN_MODE,` with an empty index ends it. Both checked 2026-12-15.
 

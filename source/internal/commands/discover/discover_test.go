@@ -42,6 +42,7 @@ type radio struct {
 	runs     []string          // The runs stored, oldest first
 	limits   [2]string         // The range of the newest session
 	compare  string            // Whether the newest session compares with the database
+	settings map[string]string // What the newest session's other settings hold, by attribute
 	summary  []string          // The rows every run's summary holds
 	heard    []string          // The readings a sweep gives, the last one repeating
 	reads    int               // How many readings the sweep has given
@@ -58,6 +59,9 @@ func newRadio() *radio {
 	return &radio{
 		screen:  "scan",
 		compare: "On",
+		settings: map[string]string{
+			"Mod": "Auto", "Step": "Auto", "TimeOutTimer": "Off",
+		},
 		summary: []string{"  0s    3hit 156.080000", "  0s    9hit 155.500000"},
 		heard:   []string{reading("155.500000", "CTCSS 136.5Hz", 2, "3", "-70", "Unmute")},
 		docs: map[string]string{
@@ -76,7 +80,7 @@ func newRadio() *radio {
 // reading renders what the scanner reports at one instant of a sweep.
 func reading(frequency, tone string, hits int, bars, rssi, mute string) string {
 	return fmt.Sprintf(`<ScannerInfo Mode="Scan Mode" V_Screen="discovery_conventional">`+
-		`<ConventionalDiscovery Freq=" %sMHz" SAD="%s" HitCount="Hits:%d"/>`+
+		`<ConventionalDiscovery Lower=" 150.000000MHz" Upper=" 160.000000MHz" Freq=" %sMHz" SAD="%s" HitCount="Hits:%d"/>`+
 		`<Property Sig="%s" Rssi="%s" Mute="%s"/></ScannerInfo>`, frequency, tone, hits, bars, rssi, mute)
 }
 
@@ -128,8 +132,9 @@ func (r *radio) reply(command string) string {
 	case command == "GLT,CNV_DISCOV":
 		doc := "<GLT>"
 		for _, s := range r.sessions {
-			doc += fmt.Sprintf(`<CNV_DISCOV Name="%s" Lower=" %sMHz" Upper=" %sMHz" CompareDB="%s"/>`,
-				s, r.limits[0], r.limits[1], r.compare)
+			doc += fmt.Sprintf(`<CNV_DISCOV Name="%s" Lower=" %sMHz" Upper=" %sMHz" CompareDB="%s" `+
+				`Mod="%s" Step="%s" TimeOutTimer="%s"/>`, s, r.limits[0], r.limits[1], r.compare,
+				r.settings["Mod"], r.settings["Step"], r.settings["TimeOutTimer"])
 		}
 		return doc + "</GLT>"
 	case strings.HasPrefix(command, "GLT,"):
@@ -220,6 +225,14 @@ func (r *radio) enter() {
 		r.show("record")
 	case "session/Set Time-Out Timer":
 		r.show("timeout")
+	case "session/Set Modulation":
+		r.show("modulation")
+	case "session/Set Step":
+		r.show("step")
+	case "run/Resume this Run":
+		r.show("resume")
+	case "resume/Do you want to resume?":
+		r.show("discovery")
 	case "run/Review Run Results":
 		r.show("results")
 	case "results/Summary":
@@ -248,7 +261,16 @@ func (r *radio) enter() {
 		case "compare":
 			r.compare = row
 			r.show("session")
-		case "record", "timeout":
+		case "record":
+			r.show("session")
+		case "timeout":
+			r.settings["TimeOutTimer"] = row
+			r.show("session")
+		case "modulation":
+			r.settings["Mod"] = row
+			r.show("session")
+		case "step":
+			r.settings["Step"] = map[string]string{"Auto": "Auto", "12.5 kHz": "12500"}[row]
 			r.show("session")
 		}
 	}
@@ -297,7 +319,7 @@ func (r *radio) rows() []string {
 		return r.runs
 	case "session":
 		return []string{"Set Limit Frequencies", "Set Compare to Database", "Set Record Duration",
-			"Set Time-Out Timer", "Delete Session"}
+			"Set Time-Out Timer", "Set Modulation", "Set Step", "Delete Session"}
 	case "compare":
 		return []string{"On", "Off"}
 	case "record":
@@ -305,7 +327,13 @@ func (r *radio) rows() []string {
 	case "timeout":
 		return []string{"Off", "10 sec"}
 	case "run":
-		return []string{"Review Run Results", "Delete this Run"}
+		return []string{"Review Run Results", "Resume this Run", "Delete this Run"}
+	case "modulation":
+		return []string{"Auto", "AM", "NFM"}
+	case "step":
+		return []string{"Auto", "12.5 kHz"}
+	case "resume":
+		return []string{"Do you want to resume?"}
 	case "results":
 		return []string{"Summary", "Detail"}
 	case "summary":
@@ -383,13 +411,22 @@ const (
 	upper = device.Frequency(160_000_000)
 )
 
+// asked is what the command line asks for when only a range is given.
+func asked(length time.Duration) options {
+	return options{
+		lower: lower, upper: upper, length: length,
+		modulation: "Auto", step: steps[0], timeOut: timeOuts[1],
+	}
+}
+
 // TestNew covers the discover command and the closure it hands cobra.
 //
-// Coverage: 100% (4 test cases covering the closure)
+// Coverage: 100% (5 test cases covering the closure)
 //
 // Test cases:
 //   - Wiring: the command is named, documented and carries its flags
-//   - BadRange: a range that cannot be read is refused before the scanner is asked
+//   - Refused: what cannot be swept is refused before the scanner is asked
+//   - Resumes: a sweep left on the scanner is carried on
 //   - TooShort: a sweep too short to mean anything is refused
 //   - Runs: executing the command reports what was heard
 func TestNew(t *testing.T) {
@@ -399,7 +436,7 @@ func TestNew(t *testing.T) {
 		if cmd.Name() != "discover" || cmd.Short == "" || cmd.Long == "" {
 			t.Errorf("the command is %q with short help %q", cmd.Name(), cmd.Short)
 		}
-		for _, flag := range []string{"for", "keep"} {
+		for _, flag := range []string{"for", "keep", "modulation", "new", "resume", "step", "timeout"} {
 			if cmd.Flags().Lookup(flag) == nil {
 				t.Errorf("the --%s flag is not registered", flag)
 			}
@@ -417,14 +454,42 @@ func TestNew(t *testing.T) {
 		return out.String(), err
 	}
 
-	// Verify a range that is not one never reaches the scanner
-	t.Run("BadRange", func(t *testing.T) {
-		r := newRadio()
-		if _, err := execute(t, r, "150"); err == nil {
-			t.Error("a range of one frequency was accepted")
+	// Verify what cannot be swept never reaches the scanner
+	t.Run("Refused", func(t *testing.T) {
+		for _, c := range []struct {
+			args []string
+			want string
+		}{
+			{nil, "name a range"},
+			{[]string{"150"}, "is not a range"},
+			{[]string{"150-160", "--modulation", "ssb"}, "--modulation"},
+			{[]string{"150-160", "--step", "9"}, "--step"},
+			{[]string{"150-160", "--timeout", "20s"}, "--timeout"},
+			{[]string{"--resume", " "}, "needs the name"},
+			{[]string{"150-160", "--resume", session}, "keeps its own range"},
+			{[]string{"--resume", session, "--modulation", "fm"}, "leave out --modulation"},
+			{[]string{"--resume", session, "--step", "5"}, "leave out --step"},
+			{[]string{"--resume", session, "--timeout", "off"}, "leave out --timeout"},
+		} {
+			r := newRadio()
+			_, err := execute(t, r, c.args...)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("%v gave %v, wanted it to mention %q", c.args, err, c.want)
+			}
+			if len(r.sent) != 0 {
+				t.Errorf("%v sent the scanner %v", c.args, r.sent)
+			}
 		}
-		if len(r.sent) != 0 {
-			t.Errorf("the scanner was sent %v", r.sent)
+	})
+
+	// Verify a sweep left on the scanner can be named instead of a range
+	t.Run("Resumes", func(t *testing.T) {
+		quick(t)
+		r := newRadio()
+		r.runs = []string{session + "_RUN0002"}
+		out, err := execute(t, r, "--resume", session, "--for", "1s")
+		if err != nil || !strings.Contains(out, "155.500000MHz") {
+			t.Errorf("wrote %q, %v", out, err)
 		}
 	})
 
@@ -451,10 +516,11 @@ func TestNew(t *testing.T) {
 
 // Test_abandon covers tidying up after a failure.
 //
-// Coverage: 100% (2 test cases covering every branch)
+// Coverage: 100% (3 test cases covering every branch)
 //
 // Test cases:
 //   - Tidies: the session goes, even when the run was cancelled
+//   - NothingMade: a sweep that was there before is never deleted
 //   - CannotTidy: what may have been left is named, and the cause survives
 func Test_abandon(t *testing.T) {
 	cause := errors.New("the sweep failed")
@@ -473,6 +539,20 @@ func Test_abandon(t *testing.T) {
 		}
 		if len(r.sessions) != 0 || notes.Len() != 0 {
 			t.Errorf("left %v and said %q", r.sessions, notes)
+		}
+	})
+
+	// Verify nothing is deleted when the run created nothing
+	t.Run("NothingMade", func(t *testing.T) {
+		r := newRadio()
+		r.sessions, r.runs = []string{session}, []string{session + "_RUN0001"}
+		r.show("runs")
+		app, _, notes := quiet(t, r)
+		if err := abandon(context.Background(), app, connect(t, r), "", cause); err != cause {
+			t.Errorf("expected the cause back, got: %v", err)
+		}
+		if len(r.sessions) != 1 || len(r.runs) != 1 || r.screen != "scan" || notes.Len() != 0 {
+			t.Errorf("left %v and %v on %q, and said %q", r.sessions, r.runs, r.screen, notes)
 		}
 	})
 
@@ -605,10 +685,11 @@ func Test_combine(t *testing.T) {
 
 // Test_create covers making a session.
 //
-// Coverage: 100% (3 test cases, the last failing at every command in turn)
+// Coverage: 100% (4 test cases, the last failing at every command in turn)
 //
 // Test cases:
-//   - Creates: the session holds the range and the settings asked for
+//   - Creates: the session holds the range asked for
+//   - Settings: the modulation, step and time-out chosen reach it
 //   - OutOfBand: a limit the scanner refuses is named with its reason
 //   - Interrupted: a port lost at any point is reported
 func Test_create(t *testing.T) {
@@ -617,12 +698,26 @@ func Test_create(t *testing.T) {
 	// Verify the session is stored as asked
 	t.Run("Creates", func(t *testing.T) {
 		r := newRadio()
-		if err := create(context.Background(), connect(t, r), session, lower, upper); err != nil {
+		if err := create(context.Background(), connect(t, r), session, asked(0)); err != nil {
 			t.Fatalf("create: %v", err)
 		}
 		if !reflect.DeepEqual(r.sessions, []string{session}) || r.compare != "Off" ||
 			r.limits != [2]string{"150.000000", "160.000000"} {
 			t.Errorf("the scanner holds %v, %v, comparing %s", r.sessions, r.limits, r.compare)
+		}
+	})
+
+	// Verify the settings that were chosen reach the session
+	t.Run("Settings", func(t *testing.T) {
+		r := newRadio()
+		o := asked(0)
+		o.modulation, o.step, o.timeOut = "NFM", steps[8], timeOuts[0]
+		if err := create(context.Background(), connect(t, r), session, o); err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		want := map[string]string{"Mod": "NFM", "Step": "12500", "TimeOutTimer": "Off"}
+		if !reflect.DeepEqual(r.settings, want) {
+			t.Errorf("expected %v, got %v", want, r.settings)
 		}
 	})
 
@@ -636,7 +731,7 @@ func Test_create(t *testing.T) {
 			r.show("band")
 			return "", nil, true
 		}
-		err := create(context.Background(), connect(t, r), session, lower, upper)
+		err := create(context.Background(), connect(t, r), session, asked(0))
 		if err == nil || !strings.Contains(err.Error(), "160.000000 MHz") || !strings.Contains(err.Error(), "Out of Band") {
 			t.Errorf("expected the limit and the reason, got: %v", err)
 		}
@@ -645,11 +740,11 @@ func Test_create(t *testing.T) {
 	// Verify losing the port is reported wherever it happens
 	t.Run("Interrupted", func(t *testing.T) {
 		whole := newRadio()
-		if err := create(context.Background(), connect(t, whole), session, lower, upper); err != nil {
+		if err := create(context.Background(), connect(t, whole), session, asked(0)); err != nil {
 			t.Fatalf("create: %v", err)
 		}
 		for n := 1; n <= len(whole.sent); n++ {
-			err := create(context.Background(), connect(t, failing(newRadio(), "", n)), session, lower, upper)
+			err := create(context.Background(), connect(t, failing(newRadio(), "", n)), session, asked(0))
 			if !errors.Is(err, errHiccup) {
 				t.Errorf("losing the port at command %d, %q, gave: %v", n, whole.sent[n-1], err)
 			}
@@ -668,6 +763,65 @@ func Test_digits(t *testing.T) {
 	t.Run("Writes", func(t *testing.T) {
 		if got := digits(162_550_000); got != "162.550000" {
 			t.Errorf("digits wrote %q", got)
+		}
+	})
+}
+
+// Test_findRun covers working out which run to resume.
+//
+// Coverage: 100% (3 test cases, the last failing at every command in turn)
+//
+// Test cases:
+//   - Finds: a session with one run, or a run by its own name, is enough
+//   - Refuses: no runs, an unknown name and an ambiguous one are each explained
+//   - Interrupted: a port lost at any point is reported
+func Test_findRun(t *testing.T) {
+	quick(t)
+
+	// holding returns a scanner with runs stored.
+	holding := func(runs ...string) *radio {
+		r := newRadio()
+		r.runs = runs
+		return r
+	}
+
+	// Verify either name finds the run
+	t.Run("Finds", func(t *testing.T) {
+		for _, name := range []string{session, session + "_RUN0002"} {
+			r := holding("MINE_RUN0001", session+"_RUN0002")
+			got, err := findRun(context.Background(), connect(t, r), name)
+			if err != nil || got != session+"_RUN0002" {
+				t.Errorf("%q found %q, %v", name, got, err)
+			}
+		}
+	})
+
+	// Verify what cannot be resumed is explained
+	t.Run("Refuses", func(t *testing.T) {
+		for want, r := range map[string]*radio{
+			"holds no discovery results": holding(),
+			"holds MINE_RUN0001":         holding("MINE_RUN0001"),
+			"more than once":             holding(session+"_RUN0001", session+"_RUN0002"),
+		} {
+			_, err := findRun(context.Background(), connect(t, r), session)
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("expected %q, got: %v", want, err)
+			}
+		}
+	})
+
+	// Verify losing the port is reported wherever it happens. Walking the rows
+	// does without a listing that cannot be read, so it is lost for good.
+	t.Run("Interrupted", func(t *testing.T) {
+		whole := holding(session+"_RUN0001", "MINE_RUN0002")
+		if _, err := findRun(context.Background(), connect(t, whole), session); err != nil {
+			t.Fatalf("findRun: %v", err)
+		}
+		for n := 1; n <= len(whole.sent); n++ {
+			r := failing(holding(session+"_RUN0001", "MINE_RUN0002"), "", n)
+			if _, err := findRun(context.Background(), connect(t, r), session); !errors.Is(err, errHiccup) {
+				t.Errorf("losing the port at command %d, %q, gave: %v", n, whole.sent[n-1], err)
+			}
 		}
 	})
 }
@@ -797,6 +951,21 @@ func Test_sweep_note(t *testing.T) {
 	})
 }
 
+// Test_offered covers listing the values of a setting.
+//
+// Coverage: 100% (1 test case covering the only path)
+//
+// Test cases:
+//   - Lists: every value is there, as it is typed
+func Test_offered(t *testing.T) {
+	// Verify the list
+	t.Run("Lists", func(t *testing.T) {
+		if got := offered(timeOuts); got != "off, 10s, 30s, 60s" {
+			t.Errorf("offered %q", got)
+		}
+	})
+}
+
 // Test_opened covers waiting for a menu, or for the notice in its place.
 //
 // Coverage: 100% (6 test cases covering every branch)
@@ -873,6 +1042,31 @@ func Test_opened(t *testing.T) {
 	})
 }
 
+// Test_parseModulation covers reading the way to listen.
+//
+// Coverage: 100% (2 test cases covering both branches)
+//
+// Test cases:
+//   - Reads: any case will do
+//   - Refuses: one the scanner lacks is refused, naming those it has
+func Test_parseModulation(t *testing.T) {
+	// Verify the scanner's spelling comes back
+	t.Run("Reads", func(t *testing.T) {
+		for typed, want := range map[string]string{"auto": "Auto", " nfm ": "NFM", "FMB": "FMB"} {
+			if got, err := parseModulation(typed); err != nil || got != want {
+				t.Errorf("%q gave %q, %v", typed, got, err)
+			}
+		}
+	})
+
+	// Verify anything else is refused with the choices
+	t.Run("Refuses", func(t *testing.T) {
+		if _, err := parseModulation("ssb"); err == nil || !strings.Contains(err.Error(), "nfm") {
+			t.Errorf("expected the choices, got: %v", err)
+		}
+	})
+}
+
 // Test_parseRange covers reading the range as it was typed.
 //
 // Coverage: 100% (2 test cases covering every branch)
@@ -926,6 +1120,62 @@ func Test_parseRow(t *testing.T) {
 		for _, row := range []string{"", "Summary", "1s 99999999999999999999hit 156.080000", "1s 1hit " + strings.Repeat("9", 400) + ".0"} {
 			if _, _, ok := parseRow(row); ok {
 				t.Errorf("%q was read as a row", row)
+			}
+		}
+	})
+}
+
+// Test_parseStep covers reading the distance between frequencies.
+//
+// Coverage: 100% (2 test cases covering both branches)
+//
+// Test cases:
+//   - Reads: numbers are compared as numbers, with or without the unit
+//   - Refuses: one the scanner lacks is refused
+func Test_parseStep(t *testing.T) {
+	// Verify each way of writing one
+	t.Run("Reads", func(t *testing.T) {
+		for typed, want := range map[string]string{
+			"auto": "Auto", "Auto": "Auto", "12.5": "12500", "12.50 kHz": "12500", "8.33": "8333", "5kHz": "5000",
+		} {
+			if got, err := parseStep(typed); err != nil || got.stored != want {
+				t.Errorf("%q gave %+v, %v", typed, got, err)
+			}
+		}
+	})
+
+	// Verify anything else is refused
+	t.Run("Refuses", func(t *testing.T) {
+		for _, typed := range []string{"", "9", "wide"} {
+			if got, err := parseStep(typed); err == nil {
+				t.Errorf("%q was taken as %+v", typed, got)
+			}
+		}
+	})
+}
+
+// Test_parseTimeOut covers reading how long to stay on one signal.
+//
+// Coverage: 100% (2 test cases covering both branches)
+//
+// Test cases:
+//   - Reads: lengths are compared as lengths
+//   - Refuses: one the scanner lacks is refused
+func Test_parseTimeOut(t *testing.T) {
+	// Verify each way of writing one
+	t.Run("Reads", func(t *testing.T) {
+		for typed, want := range map[string]string{"off": "Off", "OFF": "Off", "10s": "10 sec", "1m": "60 sec"} {
+			if got, err := parseTimeOut(typed); err != nil || got.stored != want {
+				t.Errorf("%q gave %+v, %v", typed, got, err)
+			}
+		}
+	})
+
+	// Verify anything else is refused
+	t.Run("Refuses", func(t *testing.T) {
+		for _, typed := range []string{"", "20s", "0s", "long"} {
+			if got, err := parseTimeOut(typed); err == nil {
+				t.Errorf("%q was taken as %+v", typed, got)
 			}
 		}
 	})
@@ -1055,12 +1305,13 @@ func Test_removeOpen(t *testing.T) {
 
 // Test_renderReport covers writing the answer.
 //
-// Coverage: 100% (4 test cases covering every branch)
+// Coverage: 100% (5 test cases covering every branch)
 //
 // Test cases:
 //   - Table: every column is filled, with a dash where there is nothing
 //   - JSON: the answer is written as data
 //   - Empty: nothing heard is said rather than shown as an empty table
+//   - NothingNew: hearing only known channels is said differently
 //   - CannotWrite: output that cannot be written is reported
 func Test_renderReport(t *testing.T) {
 	signal := -62
@@ -1112,6 +1363,18 @@ func Test_renderReport(t *testing.T) {
 		}
 		if out.Len() != 0 || !strings.Contains(notes.String(), "Nothing was heard") {
 			t.Errorf("wrote %q and said %q", out, notes)
+		}
+	})
+
+	// Verify hearing only known channels is not called hearing nothing
+	t.Run("NothingNew", func(t *testing.T) {
+		app, _, notes := quiet(t, newRadio())
+		out := 2
+		if err := renderReport(app, report{LeftOut: &out}); err != nil {
+			t.Fatalf("renderReport: %v", err)
+		}
+		if !strings.Contains(notes.String(), "Left out 2 ") || !strings.Contains(notes.String(), "Nothing new") {
+			t.Errorf("said %q", notes)
 		}
 	})
 
@@ -1257,13 +1520,105 @@ func Test_resume(t *testing.T) {
 	})
 }
 
+// Test_resumeRun covers carrying on a run.
+//
+// Coverage: 100% (5 test cases, the last failing at every command in turn)
+//
+// Test cases:
+//   - Resumes: the question is answered and the run goes on
+//   - Gone: a run that is no longer there is reported
+//   - NeverAsks: a scanner that does not ask is not told yes
+//   - Cancelled: a cancelled context ends the wait
+//   - Interrupted: a port lost at any point is reported
+func Test_resumeRun(t *testing.T) {
+	quick(t)
+	const name = session + "_RUN0002"
+
+	// holding returns a scanner with the run stored.
+	holding := func() *radio {
+		r := newRadio()
+		r.runs = []string{name}
+		return r
+	}
+	// silent makes a scanner ignore the entry that resumes.
+	silent := func(r *radio) *radio {
+		r.before = func(command string) (string, error, bool) {
+			return "", nil, command == "KEY,E,P" && r.screen == "run"
+		}
+		return r
+	}
+
+	// Verify the run goes on
+	t.Run("Resumes", func(t *testing.T) {
+		r := holding()
+		if err := resumeRun(context.Background(), connect(t, r), name); err != nil || r.screen != "discovery" {
+			t.Errorf("showing %q: %v", r.screen, err)
+		}
+	})
+
+	// Verify a run that has gone is reported
+	t.Run("Gone", func(t *testing.T) {
+		err := resumeRun(context.Background(), connect(t, newRadio()), name)
+		if err == nil || !strings.Contains(err.Error(), "no longer lists") {
+			t.Errorf("expected the missing run, got: %v", err)
+		}
+	})
+
+	// Verify enter is not pressed on some other screen
+	t.Run("NeverAsks", func(t *testing.T) {
+		err := resumeRun(context.Background(), connect(t, silent(holding())), name)
+		if err == nil || !strings.Contains(err.Error(), "did not ask") {
+			t.Errorf("expected the missing question, got: %v", err)
+		}
+	})
+
+	// Verify a cancelled context ends the wait
+	t.Run("Cancelled", func(t *testing.T) {
+		r := holding()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		chosen := false
+		r.before = func(command string) (string, error, bool) {
+			if command == "KEY,E,P" && r.screen == "run" {
+				chosen = true
+				screenGap = time.Minute
+				return "", nil, true
+			}
+			if chosen {
+				cancel()
+			}
+			return "", nil, false
+		}
+		defer func() { screenGap = 0 }()
+		if err := resumeRun(ctx, connect(t, r), name); !errors.Is(err, context.Canceled) {
+			t.Errorf("expected the cancelled context, got: %v", err)
+		}
+	})
+
+	// Verify losing the port is reported wherever it happens
+	t.Run("Interrupted", func(t *testing.T) {
+		whole := holding()
+		if err := resumeRun(context.Background(), connect(t, whole), name); err != nil {
+			t.Fatalf("resumeRun: %v", err)
+		}
+		for n := 1; n <= len(whole.sent); n++ {
+			if err := resumeRun(context.Background(), connect(t, failing(holding(), "", n)), name); err == nil {
+				t.Errorf("losing the port at command %d, %q, was not reported", n, whole.sent[n-1])
+			}
+		}
+	})
+}
+
 // Test_run covers a sweep from end to end.
 //
-// Coverage: 100% (8 test cases covering every branch)
+// Coverage: 100% (11 test cases covering every branch)
 //
 // Test cases:
 //   - Sweeps: the answer is right, and nothing is left on the scanner
 //   - Keeps: the session and its results stay when asked for
+//   - Resumes: an earlier sweep is carried on and left where it was
+//   - ResumeHiccups: one lost command never deletes the sweep being resumed
+//   - NewOnly: frequencies already being scanned are left out and counted
 //   - Interrupted: cancelling still gives an answer and still tidies up
 //   - NoScanner: a scanner that cannot be reached is reported
 //   - KnownFails: channels that cannot be read stop it before anything is made
@@ -1279,7 +1634,7 @@ func Test_run(t *testing.T) {
 		r := newRadio()
 		app, out, notes := quiet(t, r)
 		app.Config.Output = appcontext.OutputJSON
-		if err := run(context.Background(), app, lower, upper, length, false); err != nil {
+		if err := run(context.Background(), app, asked(length)); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 
@@ -1308,7 +1663,9 @@ func Test_run(t *testing.T) {
 	t.Run("Keeps", func(t *testing.T) {
 		r := newRadio()
 		app, _, notes := quiet(t, r)
-		if err := run(context.Background(), app, lower, upper, length, true); err != nil {
+		o := asked(length)
+		o.keep = true
+		if err := run(context.Background(), app, o); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 		if len(r.sessions) != 1 || len(r.runs) != 1 || r.screen != "scan" {
@@ -1316,6 +1673,60 @@ func Test_run(t *testing.T) {
 		}
 		if !strings.Contains(notes.String(), session) {
 			t.Errorf("the notes were %q, wanted the session named", notes)
+		}
+	})
+
+	// Verify a resumed sweep is added to, and never deleted
+	t.Run("Resumes", func(t *testing.T) {
+		r := newRadio()
+		r.sessions, r.runs = []string{session}, []string{session + "_RUN0002"}
+		app, out, _ := quiet(t, r)
+		app.Config.Output = appcontext.OutputJSON
+		if err := run(context.Background(), app, options{resume: session, length: length}); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		var got report
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatalf("reading %q: %v", out, err)
+		}
+		if got.Lower != "150.000000MHz" || got.Upper != "160.000000MHz" || got.Session != session+"_RUN0002" ||
+			len(got.Found) != 2 {
+			t.Errorf("got %+v", got)
+		}
+		if len(r.sessions) != 1 || len(r.runs) != 1 || r.screen != "scan" {
+			t.Errorf("left %v and %v, showing %q", r.sessions, r.runs, r.screen)
+		}
+	})
+
+	// Verify one lost command while resuming never deletes what was there
+	t.Run("ResumeHiccups", func(t *testing.T) {
+		for n := 1; n <= 80; n++ {
+			r := newRadio()
+			r.sessions, r.runs = []string{session}, []string{session + "_RUN0002"}
+			count := 0
+			r.before = func(string) (string, error, bool) {
+				count++
+				return "", errHiccup, count == n
+			}
+			app, _, _ := quiet(t, r)
+			_ = run(context.Background(), app, options{resume: session, length: length})
+			if len(r.sessions) != 1 || len(r.runs) != 1 {
+				t.Fatalf("losing command %d deleted a sweep that was there before", n)
+			}
+		}
+	})
+
+	// Verify only what is new is reported when that was asked for
+	t.Run("NewOnly", func(t *testing.T) {
+		app, out, notes := quiet(t, newRadio())
+		o := asked(length)
+		o.newOnly = true
+		if err := run(context.Background(), app, o); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		if strings.Contains(out.String(), "155.500000MHz") || !strings.Contains(out.String(), "156.080000MHz") ||
+			!strings.Contains(notes.String(), "Left out 1 ") {
+			t.Errorf("wrote %q and said %q", out, notes)
 		}
 	})
 
@@ -1330,7 +1741,7 @@ func Test_run(t *testing.T) {
 			}
 			return "", nil, false
 		}
-		if err := run(ctx, app, lower, upper, time.Minute, false); err != nil {
+		if err := run(ctx, app, asked(time.Minute)); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 		if !strings.Contains(out.String(), "155.500000MHz") || !strings.Contains(notes.String(), "Stopped after") {
@@ -1345,7 +1756,7 @@ func Test_run(t *testing.T) {
 	t.Run("NoScanner", func(t *testing.T) {
 		app := appcontext.New()
 		app.Config.Device = "/dev/no-such-scanner"
-		if err := run(context.Background(), app, lower, upper, length, false); err == nil {
+		if err := run(context.Background(), app, asked(length)); err == nil {
 			t.Error("a scanner that is not there was not reported")
 		}
 	})
@@ -1354,7 +1765,7 @@ func Test_run(t *testing.T) {
 	t.Run("KnownFails", func(t *testing.T) {
 		r := failing(newRadio(), "", 1)
 		app, _, _ := quiet(t, r)
-		if err := run(context.Background(), app, lower, upper, length, false); !errors.Is(err, errHiccup) {
+		if err := run(context.Background(), app, asked(length)); !errors.Is(err, errHiccup) {
 			t.Errorf("expected the failed read, got: %v", err)
 		}
 		if len(r.sent) != 1 {
@@ -1375,7 +1786,7 @@ func Test_run(t *testing.T) {
 			lost++
 			return "", errHiccup, true
 		}
-		err := run(context.Background(), app, lower, upper, time.Minute, false)
+		err := run(context.Background(), app, asked(time.Minute))
 		if err == nil || !strings.Contains(err.Error(), "stopped answering") {
 			t.Errorf("expected the sweep to fail, got: %v", err)
 		}
@@ -1393,7 +1804,7 @@ func Test_run(t *testing.T) {
 			gone = gone || r.screen == "deleterun"
 			return "", errHiccup, gone
 		}
-		if err := run(context.Background(), app, lower, upper, length, false); err != nil {
+		if err := run(context.Background(), app, asked(length)); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 		if !strings.Contains(out.String(), "155.500000MHz") {
@@ -1410,7 +1821,7 @@ func Test_run(t *testing.T) {
 	t.Run("Hiccups", func(t *testing.T) {
 		whole := newRadio()
 		app, _, _ := quiet(t, whole)
-		if err := run(context.Background(), app, lower, upper, length, false); err != nil {
+		if err := run(context.Background(), app, asked(length)); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 		for n := 1; n <= len(whole.sent); n++ {
@@ -1421,7 +1832,7 @@ func Test_run(t *testing.T) {
 				return "", errHiccup, count == n
 			}
 			app, _, notes := quiet(t, r)
-			err := run(context.Background(), app, lower, upper, length, false)
+			err := run(context.Background(), app, asked(length))
 			if len(r.sessions)+len(r.runs) > 0 && !strings.Contains(notes.String(), session) {
 				t.Errorf("losing command %d, %q, left %v and %v and said %q with error %v",
 					n, whole.sent[n-1], r.sessions, r.runs, notes, err)
@@ -1430,21 +1841,24 @@ func Test_run(t *testing.T) {
 	})
 }
 
-// Test_runOf covers picking a session's run.
+// Test_runsOf covers picking out the runs a name means.
 //
 // Coverage: 100% (1 test case covering both branches)
 //
 // Test cases:
-//   - Picks: only a run of that session will do
-func Test_runOf(t *testing.T) {
+//   - Picks: a session means all its runs, a run means itself, and no more
+func Test_runsOf(t *testing.T) {
 	// Verify a run of another session is never taken for this one's
 	t.Run("Picks", func(t *testing.T) {
-		names := []string{"MINE_RUN0001", session + "_RUN0002"}
-		if got := runOf(names, session); got != names[1] {
-			t.Errorf("picked %q", got)
-		}
-		if got := runOf(names, "RC"); got != "" {
-			t.Errorf("picked %q for a session with no run", got)
+		names := []string{"MINE_RUN0001", session + "_RUN0002", session + "_RUN0003"}
+		for name, want := range map[string][]string{
+			session:              names[1:],
+			session + "_RUN0003": names[2:],
+			"RC":                 nil,
+		} {
+			if got := runsOf(names, name); len(got) != len(want) || (len(want) > 0 && !reflect.DeepEqual(got, want)) {
+				t.Errorf("%q meant %v, wanted %v", name, got, want)
+			}
 		}
 	})
 }
@@ -1623,6 +2037,26 @@ func Test_toRun(t *testing.T) {
 	})
 }
 
+// Test_unknown covers leaving out what is already being scanned.
+//
+// Coverage: 100% (1 test case covering both branches)
+//
+// Test cases:
+//   - Filters: only what is in no list stays, and none is an empty list
+func Test_unknown(t *testing.T) {
+	// Verify the filter
+	t.Run("Filters", func(t *testing.T) {
+		known := found{Frequency: "155.500000MHz", Known: []string{"Green Bank"}}
+		fresh := found{Frequency: "156.080000MHz", Known: []string{}}
+		if got := unknown([]found{known, fresh}); len(got) != 1 || got[0].Frequency != fresh.Frequency {
+			t.Errorf("kept %+v", got)
+		}
+		if got := unknown([]found{known}); got == nil || len(got) != 0 {
+			t.Errorf("expected an empty list, got %#v", got)
+		}
+	})
+}
+
 // Test_until covers waiting for the scanner to do something.
 //
 // Coverage: 100% (3 test cases covering every branch)
@@ -1664,23 +2098,25 @@ func Test_until(t *testing.T) {
 
 // Test_verify covers checking what the scanner stored.
 //
-// Coverage: 100% (5 test cases covering every branch)
+// Coverage: 100% (6 test cases covering every branch)
 //
 // Test cases:
 //   - Right: a session as asked for passes
 //   - CutShort: a session the scanner left out of its list passes
 //   - Missing: a session it does not have is reported
 //   - WrongRange: another range is reported
+//   - WrongSetting: a modulation, step or time-out that did not take is reported
 //   - Compares: a session that would leave known frequencies out is reported
 func Test_verify(t *testing.T) {
 	// check verifies a session stored with a range and setting.
 	check := func(t *testing.T, r *radio) error {
-		return verify(context.Background(), connect(t, r), session, lower, upper)
+		return verify(context.Background(), connect(t, r), session, asked(0))
 	}
 	// holding returns a scanner with the session stored.
 	holding := func(low, high, compare string) *radio {
 		r := newRadio()
 		r.sessions, r.limits, r.compare = []string{session}, [2]string{low, high}, compare
+		r.settings["TimeOutTimer"] = "10 sec"
 		return r
 	}
 
@@ -1713,6 +2149,13 @@ func Test_verify(t *testing.T) {
 			if err := check(t, r); err == nil || !strings.Contains(err.Error(), "rather than") {
 				t.Errorf("expected the wrong range, got: %v", err)
 			}
+		}
+	})
+	t.Run("WrongSetting", func(t *testing.T) {
+		r := holding("150.000000", "160.000000", "Off")
+		r.settings["Step"] = "5000"
+		if err := check(t, r); err == nil || !strings.Contains(err.Error(), stepEntry) {
+			t.Errorf("expected the setting to be named, got: %v", err)
 		}
 	})
 	t.Run("Compares", func(t *testing.T) {

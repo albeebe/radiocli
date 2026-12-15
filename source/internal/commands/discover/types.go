@@ -7,6 +7,8 @@ package discover
 import (
 	"regexp"
 	"time"
+
+	"github.com/albeebe/radiocli/internal/device"
 )
 
 // conventionalKind is the scanner's word for a system that is not trunked.
@@ -28,16 +30,22 @@ const (
 	compareEntry       = "Set Compare to Database"
 	recordEntry        = "Set Record Duration"
 	timeOutEntry       = "Set Time-Out Timer"
+	modulationEntry    = "Set Modulation"
+	stepEntry          = "Set Step"
 	deleteSessionEntry = "Delete Session"
 
 	reviewRunEntry = "Review Run Results"
 	summaryEntry   = "Summary"
 	deleteRunEntry = "Delete this Run"
+	resumeRunEntry = "Resume this Run"
 )
 
 // upperLimitTitle heads the second of the two limit screens. Accepting the
 // lower limit is what opens it, so seeing it is proof the lower one was taken.
 const upperLimitTitle = "Set Upper Limit"
+
+// resumePrompt is what the scanner asks before it carries on with a run.
+const resumePrompt = "Do you want to resume?"
 
 // What the scanner shows where a list would go, when there is nothing to put in
 // it: the list of runs, and the summary of a run that heard nothing.
@@ -47,21 +55,55 @@ const (
 )
 
 // The settings a session is given, where the scanner's own defaults would spoil
-// the answer.
+// the answer, and which nobody is offered a choice about.
 //
 // Comparing with the database is on by default and leaves out every frequency
 // the scanner already knows, which reads as those channels having been silent.
 //
 // Recording is on by default and writes audio to the memory card for every hit.
 // Nobody asked this command for recordings.
-//
-// The time-out is off by default, and without it the sweep stops for good on
-// the first signal that never ends, such as a weather broadcast.
 const (
 	compareSetting = "Off"
 	recordSetting  = "None"
-	timeOutSetting = "10 sec"
 )
+
+// defaultTimeOut is how long a sweep stays on one signal when nothing says
+// otherwise. The scanner's own default is for ever, and then the sweep stops for
+// good on the first signal that never ends, such as a weather broadcast.
+const defaultTimeOut = "10s"
+
+// auto is the choice that leaves a setting to the scanner.
+const auto = "auto"
+
+// modulations are the ways of listening a session can be given, as the scanner
+// spells them.
+var modulations = []string{"Auto", "AM", "NFM", "FM", "WFM", "FMB"}
+
+// steps are the distances between frequencies a session can be given.
+var steps = []choice{
+	{typed: auto, entry: "Auto", stored: "Auto"},
+	{typed: "2.5", entry: "2.5 kHz", stored: "2500"},
+	{typed: "3.125", entry: "3.125kHz", stored: "3125"},
+	{typed: "5", entry: "5.0 kHz", stored: "5000"},
+	{typed: "6.25", entry: "6.25kHz", stored: "6250"},
+	{typed: "7.5", entry: "7.5 kHz", stored: "7500"},
+	{typed: "8.33", entry: "8.33kHz", stored: "8333"},
+	{typed: "10", entry: "10.0 kHz", stored: "10000"},
+	{typed: "12.5", entry: "12.5 kHz", stored: "12500"},
+	{typed: "15", entry: "15.0 kHz", stored: "15000"},
+	{typed: "20", entry: "20.0 kHz", stored: "20000"},
+	{typed: "25", entry: "25.0 kHz", stored: "25000"},
+	{typed: "50", entry: "50.0 kHz", stored: "50000"},
+	{typed: "100", entry: "100.0 kHz", stored: "100000"},
+}
+
+// timeOuts are how long a session can stay on one signal.
+var timeOuts = []choice{
+	{typed: "off", entry: "Off", stored: "Off"},
+	{typed: "10s", entry: "10 sec", stored: "10 sec"},
+	{typed: "30s", entry: "30 sec", stored: "30 sec"},
+	{typed: "60s", entry: "60 sec", stored: "60 sec"},
+}
 
 // runSuffix joins a session's name to the number the scanner gives a run of it,
 // as in "RC 1215-114355_RUN0001". The number counts every run the scanner holds
@@ -121,6 +163,13 @@ type channelMap struct {
 	short []string
 }
 
+// choice is one value of a setting, in each of the forms it goes by.
+type choice struct {
+	typed  string // What is typed on the command line
+	entry  string // The menu entry that chooses it
+	stored string // What the scanner reports once it is chosen
+}
+
 // found is one frequency a sweep heard.
 type found struct {
 	// Frequency is the frequency as the scanner writes it, such as
@@ -155,6 +204,19 @@ type heard struct {
 	signal   *int          // The strongest reading, nil when there was none
 }
 
+// options are what a run was asked to do.
+type options struct {
+	lower      device.Frequency // The bottom of the range, zero when resuming
+	upper      device.Frequency // The top of the range, zero when resuming
+	modulation string           // How to listen, as the scanner spells it
+	step       choice           // The distance between frequencies
+	timeOut    choice           // How long to stay on one signal
+	length     time.Duration    // How long to sweep
+	keep       bool             // Leave the session on the scanner afterwards
+	newOnly    bool             // Leave out frequencies already being scanned
+	resume     string           // The session or run to carry on, empty to start one
+}
+
 // report is the answer, and the shape of the JSON.
 type report struct {
 	// Lower and Upper are the ends of the range that was swept.
@@ -168,11 +230,15 @@ type report struct {
 	// Found is every frequency heard, busiest first.
 	Found []found `json:"found"`
 
+	// LeftOut is how many more were heard and left out of Found for being
+	// known already. It is null unless that was asked for.
+	LeftOut *int `json:"leftOut,omitempty"`
+
 	// Unchecked names the lists that could not be compared in full, so a
 	// frequency in one of them may be reported as not known.
 	Unchecked []string `json:"unchecked"`
 
-	// Session is the name of the discovery session when it was left on the
+	// Session is the name to resume the sweep by when it was left on the
 	// scanner, and is absent when it was deleted.
 	Session string `json:"session,omitempty"`
 }
@@ -181,6 +247,8 @@ type report struct {
 type sweep struct {
 	heard   map[int64]*heard // What was measured, keyed by frequency in hertz
 	elapsed time.Duration    // How long it ran
+	lower   device.Frequency // The bottom of the range the scanner says it is sweeping
+	upper   device.Frequency // The top of it
 	logged  int              // How many frequencies the scanner said it had logged
 	early   string           // Why it stopped before its time, empty when it did not
 }
