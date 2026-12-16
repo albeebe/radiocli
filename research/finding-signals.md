@@ -5,11 +5,11 @@ it where to look. This covers the goal, every way of searching I tried, what
 each one is good for, and the design that came out of it.
 
 Measured on one SDS150, firmware 1.00.37, in one place with one antenna, on the
-afternoon, evening and night of 2026-12-15. How many signals there are to find belongs
-to that place and time. How the radio behaves while looking should not.
+afternoon, evening and night of 2026-12-15 and through the next day. How many
+signals there are to find belongs to that place and time. How the radio behaves while looking should not.
 
-Nothing here is built yet. [protocol.md](protocol.md) has the commands this
-leans on.
+The design at the end is built, as [`hunt`](../documentation/commands/hunt.md).
+[protocol.md](protocol.md) has the commands it leans on.
 
 ---
 
@@ -356,6 +356,29 @@ and goes, how often and when it was last heard, and a score with its reasons. Th
 leads should come out as they are found, as JSON, because whatever checks the
 audio shares the one receiver and has to take turns with this.
 
+## What building it showed
+
+**A search pauses for a moment on its way past.** Three readings of one frequency
+within 90 milliseconds mostly meant a stop, and sometimes a pause it came out of by
+itself. The first version sent it off again after every one and caught 14 of 42
+chances at three steady signals. Left to go on by itself, it caught 20. Some of
+that gap could be chance. The stops it recorded at frequencies with nothing on
+them, about one a pass, went away altogether.
+
+**Rechecks need spacing out.** At one a minute for each lead, they took a fifth of a
+12 minute run and went back to steady signals eight times. Waiting a minute longer
+after each check cut 148 checks to 47. That run found 28 frequencies above 54 MHz
+and the one before it 24, though two runs can differ by that much anyway.
+
+**A television station is one signal, not a hundred.** It stopped the search every
+50 kHz and each stop became a lead. Anything in the same broadcast channel now
+counts as the one station.
+
+**It holds up for 45 minutes.** One run covered everything but the broadcast bands
+in about half an hour, and heard 77 signals, 68 of them above 54 MHz. The
+receiver was still working at the end, and new signals were still turning up in
+the last minute.
+
 ## Things that cost me time
 
 **A late reply puts everything after it one behind.** Replies carry nothing that
@@ -384,7 +407,7 @@ the same as a quiet night.
 
 ## Still unverified
 
-- Anything longer than an hour, and any other time of day.
+- Anything longer than an hour.
 - How many of the finds are voice. One was confirmed. The rest have not been
   listened to.
 - What killed the receiver. Turning the radio off and on fixed it, and it has
