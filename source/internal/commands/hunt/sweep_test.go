@@ -179,7 +179,8 @@ func Test_noise(t *testing.T) {
 //   - Level: the level for nothing to measure is not a strength, and a tone is
 //     read without its padding
 //   - Hiccups: a few lost readings are asked for again
-//   - Unreadable: an answer naming no frequency is one of those, and too many end it
+//   - Unreadable: an answer naming no frequency is one of those, and too many
+//     end it
 //   - Cancelled: Ctrl-C comes back as itself
 func Test_read(t *testing.T) {
 	says := func(tone, digital, mute, rssi string) func(string) (string, error, bool) {

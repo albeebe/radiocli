@@ -173,6 +173,19 @@ func wrote(mode string, at device.Frequency, hold, tone, digital, mute, rssi str
 		`<Property P25Status="%s" Mute="%s" Rssi="%s"/></ScannerInfo>`, mode, at.MHz(), hold, tone, digital, mute, rssi)
 }
 
+// broken makes every write of the file fail after the first few.
+func broken(t *testing.T, after int) {
+	t.Helper()
+	real := writeTemp
+	writeTemp = func(path string, data []byte) error {
+		if after--; after >= 0 {
+			return real(path, data)
+		}
+		return errHiccup
+	}
+	t.Cleanup(func() { writeTemp = real })
+}
+
 // quiet returns an application context holding a scanner and writing to buffers,
 // along with the buffers.
 func quiet(t *testing.T, r *radio) (*appcontext.App, *bytes.Buffer, *bytes.Buffer) {
@@ -895,19 +908,6 @@ func Test_run(t *testing.T) {
 			t.Error("expected an error from a closed pipe")
 		}
 	})
-}
-
-// broken makes every write of the file fail after the first few.
-func broken(t *testing.T, after int) {
-	t.Helper()
-	real := writeTemp
-	writeTemp = func(path string, data []byte) error {
-		if after--; after >= 0 {
-			return real(path, data)
-		}
-		return errHiccup
-	}
-	t.Cleanup(func() { writeTemp = real })
 }
 
 // Test_spans covers writing bands as ranges.

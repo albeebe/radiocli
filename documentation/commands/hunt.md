@@ -132,6 +132,9 @@ FREQUENCY      VOICE  MODE  TONE  SIGNAL   HEARD  CHECKS  PATTERN  WHY
 162.525000MHz  high   NFM   -     -86 dBm  1      -       unknown  a weather radio channel
 ```
 
+The weather channel had only just been found, so nothing has gone back to it yet
+and `CHECKS` is `-`.
+
 Carrying on from that file, as JSON:
 
 ```
@@ -171,6 +174,9 @@ Not reached in the time: 25-512, 758-823.9875, 849.0125-868.9875, 894.0125-960, 
 }
 ```
 
+This hunt did not hear the channel again, so the lead in it is the one the first
+hunt saved.
+
 Hearing nothing, which is not an error:
 
 ```
@@ -179,6 +185,8 @@ Hunting for 8s. Press Ctrl-C to stop early.
 Not reached in the time: 25-512, 758-823.9875, 849.0125-868.9875, 894.0125-960, 1240-1300 MHz. A longer hunt gets to them.
 Nothing was heard.
 ```
+
+Eight seconds goes on checking the weather channels, so no band was finished.
 
 ## Output
 
@@ -192,7 +200,7 @@ Under `--output text`, the report is a table, likeliest to be voice first:
 | ------ | ------- |
 | `FREQUENCY` | The frequency. |
 | `VOICE` | How likely it is to be voice: `high`, `medium` or `low`. |
-| `MODE` | The digital format decoded, such as `P25`, or how the scanner listened when there was none, such as `NFM` or `AM`. |
+| `MODE` | The digital format decoded, or how the scanner listened when there was none. See [The values the scanner chooses](#the-values-the-scanner-chooses). |
 | `TONE` | Every CTCSS tone, DCS code or NAC decoded on it, separated by commas, or `-`. |
 | `SIGNAL` | The strongest reading, in dBm. Closer to zero is stronger. `-` when it was gone before it could be measured. |
 | `HEARD` | How many times the search stopped on it and heard something. The search passes a frequency by after two, so this stays low. |
@@ -208,9 +216,9 @@ Under `--output json`, stdout holds one object:
 | `receiver` | string | `working`, `stopped` or `unchecked`. See [How it knows the scanner is still hearing](#how-it-knows-the-scanner-is-still-hearing). |
 | `leads` | array | Every lead, likeliest to be voice first. Empty when there are none. With `--save`, it includes those from earlier hunts. |
 | `leads[].frequency` | string | The frequency, carrying its unit, such as `155.550000MHz`. |
-| `leads[].modulation` | string | How the scanner listened to it, such as `NFM`. |
+| `leads[].modulation` | string | How the scanner listened to it. See [The values the scanner chooses](#the-values-the-scanner-chooses). |
 | `leads[].tones` | array | Every tone or code decoded, as strings, in the order they came. Empty when there were none. |
-| `leads[].digital` | string | The digital format decoded, as the scanner spells it. Absent when there was none. |
+| `leads[].digital` | string | The digital format decoded. Absent when there was none. See [The values the scanner chooses](#the-values-the-scanner-chooses). |
 | `leads[].signal` | number or null | The strongest reading in dBm. `null` when it could not be measured. |
 | `leads[].heard` | number | How many times the search stopped on it and heard something. |
 | `leads[].checked` | number | How many times the hunt went back to it. |
@@ -230,6 +238,16 @@ The file `--save` writes holds one object:
 | `version` | number | The layout of the file, which is `1`. |
 | `other`, `broadcast` | number | Where to go on from next time. |
 | `leads` | array | The leads, with the same fields as above. |
+
+## The values the scanner chooses
+
+Two values are passed on in the scanner's own words, and the full set it can send
+is undetermined.
+
+- The modulation. `NFM`, `AM`, `WFM` and `WFMB` have been seen during a hunt.
+- The digital format. `P25`, `DMR`, `NX9`, `NX4`, `ND9` and `ND4` count as digital
+  voice, the last four being NXDN. `Data` counts as data. Anything else, and `Link`
+  has been seen, is reported and has no effect on the likelihood.
 
 ## What the likelihood rests on
 
@@ -307,7 +325,8 @@ during the hunt comes after the report, so what was found is not lost.
 | `error: --save needs the name of a file, such as leads.json` | `--save` was given an empty name. | Name a file. |
 | `error: <path> does not hold saved leads: name another file with --save: <detail>` | The file is there and is something else. It is left as it was. | Name another file. |
 | `error: <path> does not hold leads this version can read: name another file with --save` | The file has another layout, or none. It is left as it was. | Name another file. |
-| `error: <path> is damaged: lead <number> <detail>` | One of the leads in it cannot be read. It is left as it was. | Name another file, or correct that lead. |
+| `error: <path> is damaged: lead <number>: <detail>` | That lead's frequency cannot be read. The file is left as it was. | Name another file, or correct that lead. |
+| `error: <path> is damaged: lead <number> is empty` | That lead is `null`. The file is left as it was. | Name another file, or remove that lead. |
 | `error: reading the saved leads: <detail>` | The file could not be opened. | Check the path and your permission to read it. |
 | `error: saving the leads: <detail>` | The file could not be written. Before the hunt, nothing has been searched. After it, the report was still printed. | Check that the folder exists and can be written to. |
 | `error: the squelch is at <level>, which stops the search on static: set it to at least 2 with "radiocli squelch set 2"` | With the squelch open, everything looks like a signal. | Raise it with [`squelch`](squelch.md). |
