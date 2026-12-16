@@ -158,12 +158,12 @@ func Test_coverage(t *testing.T) {
 	t.Run("Spans", func(t *testing.T) {
 		got := coverage()
 
-		if strings.Count(got, " to ") != len(bands) {
-			t.Fatalf("coverage() = %q, want %d spans", got, len(bands))
+		if strings.Count(got, " to ") != len(device.Bands) {
+			t.Fatalf("coverage() = %q, want %d spans", got, len(device.Bands))
 		}
-		for _, b := range bands {
-			if !strings.Contains(got, fmt.Sprintf("%s to %s", b.lo, b.hi)) {
-				t.Fatalf("coverage() = %q, want it to hold %s to %s", got, b.lo, b.hi)
+		for _, b := range device.Bands {
+			if !strings.Contains(got, fmt.Sprintf("%s to %s", b.Lower, b.Upper)) {
+				t.Fatalf("coverage() = %q, want it to hold %s to %s", got, b.Lower, b.Upper)
 			}
 		}
 	})
@@ -620,56 +620,6 @@ func Test_run(t *testing.T) {
 		}
 		if strings.Contains(out.String(), "signal:") {
 			t.Fatalf("output = %q, want no signal line when there is no reading", out.String())
-		}
-	})
-}
-
-// Test_bands tests the bands table.
-//
-// Coverage: not a function; the table is checked for the shape the code that
-// walks it depends on
-//
-// Test cases:
-//   - Ordered: every span runs low to high, and the spans do not overlap
-func Test_bands(t *testing.T) {
-	// Verify that every span runs low to high, in ascending order.
-	t.Run("Ordered", func(t *testing.T) {
-		if len(bands) == 0 {
-			t.Fatal("bands is empty, want the spans the scanner covers")
-		}
-		for i, b := range bands {
-			if b.lo >= b.hi {
-				t.Fatalf("bands[%d] = %s to %s, want the low end first", i, b.lo, b.hi)
-			}
-			if i > 0 && b.lo <= bands[i-1].hi {
-				t.Fatalf("bands[%d] starts at %s, which overlaps the span before it", i, b.lo)
-			}
-		}
-	})
-}
-
-// Test_cellular tests the cellular table.
-//
-// Coverage: not a function; the table is checked for the shape the code that
-// walks it depends on
-//
-// Test cases:
-//   - Blocked: both blocked spans sit in a gap between two covered bands
-func Test_cellular(t *testing.T) {
-	// Verify that both blocked spans fall outside every band the scanner covers.
-	t.Run("Blocked", func(t *testing.T) {
-		if len(cellular) != 2 {
-			t.Fatalf("cellular holds %d spans, want 2", len(cellular))
-		}
-		for i, c := range cellular {
-			if c.lo >= c.hi {
-				t.Fatalf("cellular[%d] = %s to %s, want the low end first", i, c.lo, c.hi)
-			}
-			for _, b := range bands {
-				if c.lo <= b.hi && b.lo <= c.hi {
-					t.Fatalf("cellular[%d] overlaps the covered span %s to %s", i, b.lo, b.hi)
-				}
-			}
 		}
 	})
 }

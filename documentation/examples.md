@@ -205,6 +205,17 @@ radiocli --device $SDS audio listen                  # in another, at the same t
 ## Finding channels near you
 
 ```
+radiocli hunt                                     # five minutes, everywhere (writes)
+radiocli hunt --for 5h --save leads.json          # longer, kept in a file   (writes)
+```
+
+`hunt` is the one to reach for when you do not know where to look. It searches
+everything the scanner can receive, over and over, and lists what it heard with
+the likeliest to be voice first. Give it the same file again and it carries on.
+
+When you do know the range, `discover` looks harder at it:
+
+```
 radiocli discover 150-160                         # five minutes          (writes)
 radiocli discover 150-160 --for 1h                # catches quiet ones    (writes)
 radiocli discover 450-470 --new                   # only what you lack    (writes)

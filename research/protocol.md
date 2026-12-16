@@ -810,6 +810,13 @@ Number tags run 0-99 for lists and systems, 0-999 for channels.
 Quick search hold is refused while in the menus, during direct entry, or during
 a quick save.
 
+`QSH` takes the frequency in hundreds of hertz, as eight digits: `01625250` is
+162.525 MHz. Sending soft key 3 afterwards, `KEY,C,P`, releases the hold and
+searches upward from there, through 25 to 1300 MHz. `GSI` then reports
+`Quick Search` instead of `Quick Search Hold`, with the frequency in
+`SrchFrequency`. Sending `QSH` again at any point moves it somewhere else.
+Checked 2026-12-15. [finding-signals.md](finding-signals.md) uses this to sweep.
+
 ## `AVD`: avoid
 
 ```
@@ -1035,7 +1042,52 @@ There is a third form that returns the same 240 points as binary with no
 separators, which is what you want for anything drawing at speed. The
 specification names the polled command in both the request and the response for
 it, which looks like a copy-and-paste slip: the separator-free form has its own
-name.
+name, `GW2`.
+
+### The waterfall has to be open
+
+*2026-12-15*
+
+All three forms return data once the waterfall is on screen, and the radio can
+be sent there without touching the menus:
+
+```
+->  JPM,WF_MODE,       <- JPM,OK
+->  PWF,1,1            <- PWF,OK     then a frame about ten times a second
+->  PWF,1,0            <- PWF,OK     and stop
+->  JPM,SCN_MODE,      <- JPM,OK     back to scanning
+```
+
+With the waterfall closed, `PWF` still answers `OK` and then streams nothing.
+
+`PWF` and `GWF` send each of the 240 points as two hex digits, and `GW2` sends
+each as one byte. Higher is stronger. The points run from the bottom of the span
+to the top. They are levels on a scale of their own, not dBm.
+
+`GSI` says what the frame covers, in `WaterfallBand`. No command was found that
+sets the center or the span, but the keys do it:
+
+- Typing a frequency and pressing `E` moves the center. It took about two
+  seconds with the keys paced at 120 ms.
+- Soft key 2, `B`, steps through the spans and wraps.
+
+| Span | Width of one point |
+| ---- | ------------------ |
+| 360 kHz | 1.5 kHz |
+| 720 kHz | 3 kHz |
+| 1.44 MHz | 6 kHz |
+| 2.88 MHz | 12 kHz |
+| 5.76 MHz | 24 kHz |
+| 8.64 MHz | 36 kHz |
+| 17.28 MHz | 72 kHz |
+
+The radio remembers both, so anything that changes them should put them back.
+
+A weather channel on 162.525 MHz was the strongest thing in view at 360 kHz and
+at 1.44 MHz, in the right place both times. **A peak is not proof of a
+transmission.** Of 16 peaks tuned to straight after being seen, the squelch
+opened on 4. An empty frequency checked 8 times never opened it. The signals
+there come and go, so how many of the other 12 were false is not known.
 
 ## `KAL`: keep alive
 
@@ -1111,7 +1163,7 @@ the state table as incomplete and do not assume the field count.
 | LCN monitor | site index | every second |
 | LCN finder | site index | every 500 ms |
 | Activity log | site index | on each event |
-| Band scope | center, span, step, modulation | every 10 ms |
+| Band scope | center, span, step, modulation | never: [refused on this model](#band-scope-was-removed) |
 | Raw data output | frequency, modulation, filter, attenuator | continuous |
 | System status | site index | through the push channel |
 | RF power plot | frequency, modulation, sample rate | through the push channel |
@@ -1140,10 +1192,23 @@ Raw data output is 10-bit signed discriminator samples, split across high and
 low bytes. It is USB only, and other commands need the stream paused before
 they will be answered.
 
-Band scope takes a center frequency from 250 kHz to 1.3 GHz, a span from 200 to
-8000, and a step from 500 to 10000. The SDS200 accepts wider spans that this
-model does not. It reports a frequency and an RSSI from 0 to 100 each time it
-moves.
+### Band scope was removed
+
+*2026-12-15*
+
+The specification still describes `AST,BAND_SCOPE`, with "Removed in SDS100"
+drawn across the section. That is easy to miss, because text copied out of the
+PDF leaves the note stranded among the parameters. An earlier version of this
+file missed it and listed the mode as available.
+
+The SDS150 refuses it too. Ten combinations of center, span, step and modulation
+each answered `AST,ERR`, the same as a mode name that does not exist. The
+[waterfall](#waterfall) is the way to see a span of spectrum.
+
+The units were also wrong here. The step `833` can only be 8.33 kHz, so steps are
+in tens of hertz. The center, `250000` to `13000000`, then reads as hundreds of
+hertz, which is 25 MHz to 1.3 GHz. With the command refused, neither could be
+checked.
 
 ---
 
@@ -2014,7 +2079,8 @@ round trips. The push side was documented but unusable without knowing the
 parameter.
 
 `PWF` accepts `PWF,<type>,<on/off>` and answers `OK` both ways, but streamed
-nothing with the waterfall closed. It presumably needs that display open.
+nothing with the waterfall closed. It does need that display open, and then it
+[streams](#the-waterfall-has-to-be-open).
 
 ### `MSM` alone is confirmed
 

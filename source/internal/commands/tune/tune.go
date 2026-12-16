@@ -56,9 +56,9 @@ func New(app *appcontext.App) *cobra.Command {
 // Returns:
 //   - the spans the scanner covers, as "lo to hi" separated by commas
 func coverage() string {
-	spans := make([]string, 0, len(bands))
-	for _, b := range bands {
-		spans = append(spans, fmt.Sprintf("%s to %s", b.lo, b.hi))
+	spans := make([]string, 0, len(device.Bands))
+	for _, b := range device.Bands {
+		spans = append(spans, fmt.Sprintf("%s to %s", b.Lower, b.Upper))
 	}
 	return strings.Join(spans, ", ")
 }
@@ -78,18 +78,19 @@ func coverage() string {
 //     naming the spans the scanner does cover if it falls outside them all; nil
 //     if the scanner can receive it
 func covered(f device.Frequency) error {
-	for _, b := range bands {
-		if f >= b.lo && f <= b.hi {
+	for _, b := range device.Bands {
+		if f >= b.Lower && f <= b.Upper {
 			return nil
 		}
 	}
 
-	for _, b := range cellular {
-		if f >= b.lo && f <= b.hi {
+	blocked := device.CellularBands
+	for _, b := range blocked {
+		if f >= b.Lower && f <= b.Upper {
 			return fmt.Errorf("the scanner cannot receive %s: the %s to %s and %s to %s cellular "+
 				"bands are blocked in scanners sold in the United States, and no setting unblocks "+
 				"them", f,
-				cellular[0].lo, cellular[0].hi, cellular[1].lo, cellular[1].hi)
+				blocked[0].Lower, blocked[0].Upper, blocked[1].Lower, blocked[1].Upper)
 		}
 	}
 

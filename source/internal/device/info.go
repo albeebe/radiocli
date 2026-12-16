@@ -376,6 +376,8 @@ func (s *Scanner) ScannerInfo(ctx context.Context) (ScannerInfo, error) {
 	// number.
 	info.Frequency.Frequency = strings.TrimSpace(info.Frequency.Frequency)
 	info.SiteFrequency.Frequency = strings.TrimSpace(info.SiteFrequency.Frequency)
+	info.Search.Frequency = strings.TrimSpace(info.Search.Frequency)
+	info.Search.Tone = present(info.Search.Tone)
 	info.Frequency.Talkgroup = present(info.Frequency.Talkgroup)
 	info.Frequency.UnitID = present(info.Frequency.UnitID)
 	info.Talkgroup.ID = present(info.Talkgroup.ID)

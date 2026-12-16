@@ -518,6 +518,46 @@ func TestDiscovering(t *testing.T) {
 	})
 }
 
+// TestScannerInfo_Search tests that ScannerInfo reads the frequency a search is
+// on.
+//
+// Coverage: not a path of its own; the element is checked as it was captured
+// from an SDS150
+//
+// Test cases:
+//   - Decoded: a frequency and a tone are read without their padding
+//   - Nothing: no tone reads as empty rather than as the word None
+func TestScannerInfo_Search(t *testing.T) {
+	read := func(t *testing.T, tone string) SearchFrequency {
+		t.Helper()
+		c := &stubConn{execXML: func(string) (string, error) {
+			return `<ScannerInfo Mode="Quick Search" V_Screen="quick_search">` +
+				`<SrchFrequency Avoid="Off" Freq=" 464.450000MHz" Mod="NFM" Hold="Off" IFX="Off" ` +
+				`SAD="` + tone + `" RecSlot="Slot None" TGID="TGID None" U_Id="UID None"/></ScannerInfo>`, nil
+		}}
+		info, err := New(c).ScannerInfo(context.Background())
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		return info.Search
+	}
+
+	// Verify that everything is read, tidied.
+	t.Run("Decoded", func(t *testing.T) {
+		want := SearchFrequency{Frequency: "464.450000MHz", Modulation: "NFM", Held: "Off", Tone: "DCS 703"}
+		if got := read(t, "DCS 703"); got != want {
+			t.Errorf("read %+v, wanted %+v", got, want)
+		}
+	})
+
+	// Verify that the scanner's word for no tone does not pass for one.
+	t.Run("Nothing", func(t *testing.T) {
+		if got := read(t, "None").Tone; got != "" {
+			t.Errorf("tone = %q, wanted none", got)
+		}
+	})
+}
+
 // TestScanning tests the Scanning method with 100% coverage.
 //
 // Coverage: 100% (3 test cases covering all branches)
