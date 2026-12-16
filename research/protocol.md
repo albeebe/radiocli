@@ -810,6 +810,13 @@ Number tags run 0-99 for lists and systems, 0-999 for channels.
 Quick search hold is refused while in the menus, during direct entry, or during
 a quick save.
 
+`QSH` takes the frequency in hundreds of hertz, as eight digits: `01625250` is
+162.525 MHz. Sending soft key 3 afterwards, `KEY,C,P`, releases the hold and
+searches upward from there, through 25 to 1300 MHz. `GSI` then reports
+`Quick Search` instead of `Quick Search Hold`, with the frequency in
+`SrchFrequency`. Sending `QSH` again at any point moves it somewhere else.
+Checked 2026-12-15. [finding-signals.md](finding-signals.md) uses this to sweep.
+
 ## `AVD`: avoid
 
 ```

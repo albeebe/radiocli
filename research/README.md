@@ -20,6 +20,7 @@ One reference document per subject, each stating the radio and firmware it was r
 | [glyphs.md](glyphs.md) | All 256 character codes, as pixel grids |
 | [menu-tree.md](menu-tree.md) | Every screen reachable from the MENU key |
 | [layout-detection.md](layout-detection.md) | Which of the seven layouts is on screen |
+| [finding-signals.md](finding-signals.md) | Finding frequencies in use, and which way of searching works |
 | [oddities.md](oddities.md) | The running log of surprises |
 
 [screen-map.md](screen-map.md) plus [colors.md](colors.md) is enough to redraw the scanner's display faithfully somewhere else, and [glyphs.md](glyphs.md) is the character shapes that redrawing needs.
