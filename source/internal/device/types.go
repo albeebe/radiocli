@@ -512,6 +512,29 @@ const (
 // can substitute a fake.
 var acquirePort = portlock.Acquire
 
+// Bands are the spans an SDS150 receives, lowest first.
+//
+// They were measured rather than copied from a specification: a frequency
+// either side of every edge was sent to the scanner and its answer recorded.
+// The scanner reports a search range of 25 to 1300 MHz, but that is a setting
+// rather than what the receiver covers, and it refuses plenty inside it.
+var Bands = []Band{
+	{25 * Megahertz, 512 * Megahertz},
+	{758 * Megahertz, 823_987_500 * Hertz},
+	{849_012_500 * Hertz, 868_987_500 * Hertz},
+	{894_012_500 * Hertz, 960 * Megahertz},
+	{1240 * Megahertz, 1300 * Megahertz},
+}
+
+// CellularBands are the two spans missing from the middle of Bands. They are
+// barred from scanners sold in the United States, which is worth saying rather
+// than leaving someone to wonder why a frequency between two supported bands is
+// refused.
+var CellularBands = []Band{
+	{824 * Megahertz, 849 * Megahertz},
+	{869 * Megahertz, 894 * Megahertz},
+}
+
 // ErrFrequencyNotANumber means a frequency written by hand could not be read
 // as a number, with or without a unit.
 //
@@ -632,6 +655,11 @@ type Backlight struct {
 	// different questions: whether the light is on, and how bright the dimmer
 	// has it.
 	Level int `json:"level"`
+}
+
+// Band is one span of frequencies.
+type Band struct {
+	Lower, Upper Frequency // The ends of the span, both included
 }
 
 // Battery is the battery's charge and condition.
@@ -1132,6 +1160,10 @@ type ScannerInfo struct {
 	// is searching. It is empty in the modes that are not.
 	SearchRange SearchRange `xml:"SearchRange" json:"searchRange,omitempty"`
 
+	// Search is the frequency a search is on, and is empty when the scanner is
+	// not searching. Quick Search, Custom Search and Close Call all report it.
+	Search SearchFrequency `xml:"SrchFrequency" json:"search,omitempty"`
+
 	// Discovery is the conventional discovery run in progress, and is empty
 	// unless there is one. Ask Discovering rather than looking at it.
 	Discovery Discovery `xml:"ConventionalDiscovery" json:"discovery,omitempty"`
@@ -1187,6 +1219,31 @@ type Screen struct {
 	// meaningful only when Mode is ModeWaterfall; every field is zero
 	// otherwise, because the scanner sends the fields empty.
 	Waterfall Waterfall `json:"waterfall"`
+}
+
+// SearchFrequency is the frequency a search is on at one instant.
+//
+// While nothing is heard it changes many times a second. It stands still when
+// the search stops on something, and when the scanner is told to hold.
+type SearchFrequency struct {
+	// Frequency carries its own unit, such as "155.235000MHz". The scanner
+	// writes it with a leading space, which ScannerInfo strips.
+	Frequency string `xml:"Freq,attr" json:"frequency,omitempty"`
+
+	// Modulation is how the scanner is demodulating, such as "NFM".
+	Modulation string `xml:"Mod,attr" json:"modulation,omitempty"`
+
+	// Held reports whether the search is parked here, "On" or "Off".
+	Held string `xml:"Hold,attr" json:"held,omitempty"`
+
+	// Tone is the tone or code decoded, such as "CTCSS 136.5Hz" or "NAC 293h".
+	// ScannerInfo turns the scanner's "None" into the empty string.
+	//
+	// It can be left over from the frequency before. Measured on an SDS150 on
+	// firmware 1.00.37, the last tone was still reported 25 milliseconds after
+	// moving away from it. Only a tone read while the scanner is unmuted
+	// belongs to the frequency it is reported with.
+	Tone string `xml:"SAD,attr" json:"tone,omitempty"`
 }
 
 // SearchRange is the span the scanner searches, as it reports it.

@@ -251,3 +251,53 @@ func Test_frequencyWire(t *testing.T) {
 		}
 	})
 }
+
+// TestBands tests the Bands table.
+//
+// Coverage: not a function; the table is checked for the shape the code that
+// walks it depends on
+//
+// Test cases:
+//   - Ordered: every span runs low to high, and the spans do not overlap
+func TestBands(t *testing.T) {
+	// Verify that every span runs low to high, in ascending order.
+	t.Run("Ordered", func(t *testing.T) {
+		if len(Bands) == 0 {
+			t.Fatal("Bands is empty, want the spans the scanner covers")
+		}
+		for i, b := range Bands {
+			if b.Lower >= b.Upper {
+				t.Fatalf("Bands[%d] = %s to %s, want the low end first", i, b.Lower, b.Upper)
+			}
+			if i > 0 && b.Lower <= Bands[i-1].Upper {
+				t.Fatalf("Bands[%d] starts at %s, which overlaps the span before it", i, b.Lower)
+			}
+		}
+	})
+}
+
+// TestCellularBands tests the CellularBands table.
+//
+// Coverage: not a function; the table is checked for the shape the code that
+// walks it depends on
+//
+// Test cases:
+//   - Blocked: both blocked spans sit in a gap between two covered bands
+func TestCellularBands(t *testing.T) {
+	// Verify that both blocked spans fall outside every band the scanner covers.
+	t.Run("Blocked", func(t *testing.T) {
+		if len(CellularBands) != 2 {
+			t.Fatalf("CellularBands holds %d spans, want 2", len(CellularBands))
+		}
+		for i, c := range CellularBands {
+			if c.Lower >= c.Upper {
+				t.Fatalf("CellularBands[%d] = %s to %s, want the low end first", i, c.Lower, c.Upper)
+			}
+			for _, b := range Bands {
+				if c.Lower <= b.Upper && b.Lower <= c.Upper {
+					t.Fatalf("CellularBands[%d] overlaps the covered span %s to %s", i, b.Lower, b.Upper)
+				}
+			}
+		}
+	})
+}
