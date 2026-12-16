@@ -26,10 +26,17 @@ import (
 // there is nothing to point a test at. malgo ships a null backend, a software
 // device that needs no sound card, so the tests in this package open a real
 // device and play into nothing. oto has no equivalent: it opens the machine's
-// actual output or it fails. So everything above the one call that touches
-// hardware is written to be reachable without it, and that call is the only
-// thing in this file a test cannot enter.
+// actual output or it fails. So the two calls into the library are vars, and
+// everything around them can be tested without a sound card.
 var (
+	// newOtoContext opens the machine's audio. It is a var so a test can stand
+	// in for the hardware.
+	newOtoContext = oto.NewContext
+
+	// newOtoPlayer makes a player on an open context. It is a var because it
+	// cannot be called on a context that did not come from the hardware.
+	newOtoPlayer = (*oto.Context).NewPlayer
+
 	// openFn is how Open starts playing. It is a var so tests can substitute a
 	// fake.
 	openFn = openOto
@@ -71,8 +78,8 @@ var (
 
 // otoPlayer is the part of oto's player this package uses.
 //
-// An interface rather than the concrete type, so that everything except the
-// call that reaches the sound card can be tested. See the var block above.
+// An interface rather than the concrete type, so that playing can be tested
+// without a sound card. See the var block above.
 type otoPlayer interface {
 	// Close stops the player and gives back what the library allocated.
 	Close() error
@@ -160,8 +167,8 @@ func openOto(periodMS int, fill func(out []byte)) (output, error) {
 // startOtoDevice builds the library's context if it has not been built and
 // makes a player that reads from r.
 //
-// This is the one function in the file that reaches the sound card, and the one
-// a test cannot enter, which is why everything else was kept out of it.
+// This is the one function in the file that reaches the sound card, through
+// newOtoContext and newOtoPlayer.
 //
 // Parameters:
 //   - buffer: how much audio the device should stand behind, which oto takes as
@@ -174,7 +181,7 @@ func openOto(periodMS int, fill func(out []byte)) (output, error) {
 //     once the first has failed
 func startOtoDevice(buffer time.Duration, r io.Reader) (otoPlayer, error) {
 	otoContextOnce.Do(func() {
-		ctx, ready, err := oto.NewContext(&oto.NewContextOptions{
+		ctx, ready, err := newOtoContext(&oto.NewContextOptions{
 			SampleRate:   SampleRate,
 			ChannelCount: Channels,
 			Format:       oto.FormatSignedInt16LE,
@@ -195,5 +202,5 @@ func startOtoDevice(buffer time.Duration, r io.Reader) (otoPlayer, error) {
 	if otoContextErr != nil {
 		return nil, otoContextErr
 	}
-	return otoContext.NewPlayer(r), nil
+	return newOtoPlayer(otoContext, r), nil
 }

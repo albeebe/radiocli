@@ -10,8 +10,11 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/ebitengine/oto/v3"
 )
 
 // fakeOtoPlayer stands in for oto's player, which cannot be made without a
@@ -38,6 +41,24 @@ func useStartOto(t *testing.T, fn func(time.Duration, io.Reader) (otoPlayer, err
 	was := startOto
 	startOto = fn
 	t.Cleanup(func() { startOto = was })
+}
+
+// useOtoContext points startOtoDevice at a fake library for the length of one
+// test, as though this process had not opened the audio yet.
+//
+// Parameters:
+//   - t: the test to restore the real one at the end of
+//   - fn: what opens the audio instead
+func useOtoContext(t *testing.T, fn func(*oto.NewContextOptions) (*oto.Context, chan struct{}, error)) {
+	t.Helper()
+	wasContext, wasPlayer := newOtoContext, newOtoPlayer
+	forget := func() { otoContextOnce, otoContext, otoContextErr = sync.Once{}, nil, nil }
+	forget()
+	newOtoContext = fn
+	t.Cleanup(func() {
+		newOtoContext, newOtoPlayer = wasContext, wasPlayer
+		forget()
+	})
 }
 
 // TestOtoPlaybackClose tests the otoPlayback.Close method with 100% coverage.
@@ -176,6 +197,89 @@ func Test_openOto(t *testing.T) {
 		out.Close()
 		if f.closes != 1 {
 			t.Errorf("the player was closed %d times, want once", f.closes)
+		}
+	})
+}
+
+// Test_startOtoDevice tests the startOtoDevice function with 100% coverage.
+//
+// Coverage: 100% (2 test cases covering all branches)
+//
+// Test cases:
+//   - OpensOnce: the audio is opened once, waited for, and shared by every player
+//   - KeepsTheFailure: a failure to open it is given to every later caller too
+func Test_startOtoDevice(t *testing.T) {
+	// Verify what the library is asked for, that nothing plays before it is
+	// ready, and that a second player does not open the audio again, which the
+	// library refuses.
+	t.Run("OpensOnce", func(t *testing.T) {
+		context, made := &oto.Context{}, &oto.Player{}
+		ready := make(chan struct{})
+		opened, isReady := 0, false
+		var asked oto.NewContextOptions
+		useOtoContext(t, func(options *oto.NewContextOptions) (*oto.Context, chan struct{}, error) {
+			opened++
+			asked = *options
+			go func() {
+				time.Sleep(10 * time.Millisecond)
+				isReady = true
+				close(ready)
+			}()
+			return context, ready, nil
+		})
+
+		var readers []io.Reader
+		newOtoPlayer = func(c *oto.Context, r io.Reader) *oto.Player {
+			if c != context || !isReady {
+				t.Errorf("the player was made on %p with the audio ready: %v", c, isReady)
+			}
+			readers = append(readers, r)
+			return made
+		}
+
+		first, second := &bytes.Buffer{}, &bytes.Buffer{}
+		for _, r := range []io.Reader{first, second} {
+			p, err := startOtoDevice(20*time.Millisecond, r)
+			if err != nil {
+				t.Fatalf("startOtoDevice failed: %v", err)
+			}
+			if p != otoPlayer(made) {
+				t.Errorf("got %v, want the player the library made", p)
+			}
+		}
+
+		if opened != 1 {
+			t.Errorf("the audio was opened %d times, want once", opened)
+		}
+		want := oto.NewContextOptions{
+			SampleRate: SampleRate, ChannelCount: Channels,
+			Format: oto.FormatSignedInt16LE, BufferSize: 20 * time.Millisecond,
+		}
+		if asked != want {
+			t.Errorf("asked the library for %+v, want %+v", asked, want)
+		}
+		if len(readers) != 2 || readers[0] != first || readers[1] != second {
+			t.Error("a player was not given its own source")
+		}
+	})
+
+	// Verify that the second caller hears why, since the library is only asked
+	// the once.
+	t.Run("KeepsTheFailure", func(t *testing.T) {
+		failed := errors.New("no audio device")
+		opened := 0
+		useOtoContext(t, func(*oto.NewContextOptions) (*oto.Context, chan struct{}, error) {
+			opened++
+			return nil, nil, failed
+		})
+
+		for range 2 {
+			if p, err := startOtoDevice(20*time.Millisecond, &bytes.Buffer{}); !errors.Is(err, failed) || p != nil {
+				t.Errorf("got %v and %v, want no player and the library's own failure", p, err)
+			}
+		}
+		if opened != 1 {
+			t.Errorf("the audio was opened %d times, want once", opened)
 		}
 	})
 }
