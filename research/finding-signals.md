@@ -5,7 +5,7 @@ it where to look. This covers the goal, every way of searching I tried, what
 each one is good for, and the design that came out of it.
 
 Measured on one SDS150, firmware 1.00.37, in one place with one antenna, on the
-afternoon and evening of 2026-12-15. How many signals there are to find belongs
+afternoon, evening and night of 2026-12-15. How many signals there are to find belongs
 to that place and time. How the radio behaves while looking should not.
 
 Nothing here is built yet. [protocol.md](protocol.md) has the commands this
@@ -93,7 +93,8 @@ enough:
 
 It may still be worth something for strong, short transmissions. Many of its
 false peaks were there on every pass, so a version that learned the background
-and reported only changes would do better. I have not tried that.
+and reported only changes should do better. It does, but
+  [not by enough to earn its time](#wide-look-then-jump).
 
 ### The database scan
 
@@ -124,6 +125,77 @@ enough to be sure.
 
 So "nothing found" after one lap is close to no information. Laps have to be
 repeated, and a fast lap that misses things is not a fast lap.
+
+**The misses are random, which is good news.** I swept past nine steady signals
+about 1,400 times. Tuned to directly, every one of them opened the receiver on
+every visit. Swept past, they were caught about half the time, and repeating the
+pass did what chance says it should:
+
+| Passes | Caught | If each pass were independent |
+| ------ | ------ | ----------------------------- |
+| 1 | 52% | 52% |
+| 2 | 73% | 74% |
+| 3 | 83% | 84% |
+| 4 | 89% | 90% |
+
+So there is no need to hunt for the cause of each miss. Pass again. Starting the
+sweep from a different frequency does not help: the search settles onto the same
+steps whatever it starts from, and five starting offsets all caught between 50%
+and 59%.
+
+### Asking the radio too often slows it down
+
+Polling scanner info as fast as the port allows, about 150 times a second, slows
+the search itself:
+
+| Pause between polls | Search speed | Caught per pass |
+| ------------------- | ------------ | --------------- |
+| None | 0.58 MHz a second | 57% |
+| 0.02 seconds | 0.78 MHz a second | 53% |
+| 0.06 seconds | 0.81 MHz a second | 44% |
+| 0.15 seconds | 0.80 MHz a second | 47% |
+
+Each figure for what was caught is good to about 7 points either way. A pause of
+0.02 seconds is 34% faster and catches about the same, so it is the one to use.
+
+### Squelch is not the answer
+
+At squelch 1 the search stops on static almost everywhere and is useless. Levels
+2, 3, 5 and 8 caught between 25% and 36% over 11 or 12 rounds each, all within
+9 points of chance of one another. Leave it where it is.
+
+### The step is already right
+
+Quick Search has no step of its own to set, so I tried steps in a custom search
+bank, over 14.6 MHz with three signals it could catch. `Auto` did the same as
+12.5 kHz. 25 kHz went round nearly twice as fast and never saw the channel that
+sits between its steps. 6.25 kHz took over three times as long and caught none
+in two laps.
+
+### How long a signal takes to show itself
+
+**A recheck needs 1.6 seconds.** The figures after a direct jump, below, are from
+the first night. After the radio was restarted the next day the same jump took
+about 1.1 seconds, and I do not know why. With 0.8 second rechecks a weather
+channel that never stops passed only 10 of 33. Waiting up to 1.6 seconds, six
+steady signals opened on 155 of 156 visits. Stops made by the search did not slow
+down: 1 in 52 took longer than 0.8 seconds.
+
+After a direct jump a steady signal takes about half a second to open the
+receiver, and 0.8 seconds catches nearly all of them. Stops made by the search
+open in about 0.37 seconds, with the slowest at 0.8. Giving up at half a second
+would have lost 8 of 82 signals to save 80 seconds in an hour, so wait the 0.8.
+
+**A tone can be left over from the last frequency.** Three of nine tones read in
+the timing test appeared 0.03 seconds after the jump, before the receiver opened,
+and belonged to the frequency before. Ignore any tone seen before the receiver
+opens. A digital code can also be slow: one steady signal took 2.3 to 2.9 seconds
+to show its code, and did so on 6 of 22 visits.
+
+**Staying longer reads more tones.** With the stay chosen at random, 3 seconds read
+a tone or code on 6 of 38 stops and 1.6 seconds on 1 of 32. One frequency
+showed three different tones, which is noise being misread. A tone only means
+something if it comes back the same.
 
 ### The step size matters more than it looks
 
@@ -189,6 +261,46 @@ Between 25 and 54 MHz there was a great deal that looked like electrical
 interference: many brief stops, at similar strengths, in the same sweep. That
 will vary with the place.
 
+## Wide look, then jump
+
+The waterfall failed as a way to find steady signals. Used to spot changes, it
+does better. Learn what each 17 MHz view normally looks like, and when something
+rises above that, send the receiver straight there with Quick Search.
+
+| | Measured |
+| - | -------- |
+| Moving the view | 0.11 seconds |
+| First fresh picture after a move | about 1.1 seconds |
+| One look at 35 views, everything above 117 MHz but broadcast | 57 seconds |
+| One jump, checking 200 kHz | about 1 second |
+
+In 16 minutes it made 65 jumps, and 12 opened the receiver. None of 32 jumps to
+random places did. Four of the 12 were the radio's own noise, which flickers, so it
+needs the noise patterns as well as a learned background. The other eight were on three
+frequencies, one of them caught six times. One of them, with a tone, never turned up in the
+hour of Quick Search below.
+
+It only sees strong signals, so it does not replace the laps. It looks for brief
+strong ones about 15 times as often.
+
+**Adding it to Quick Search did not help.** The next morning I alternated
+four-minute blocks of Quick Search alone with blocks that opened with one wide
+look, 12 minutes of each, then did it again with the order swapped. These are the
+frequencies found above 54 MHz:
+
+| | Quick Search alone | With a wide look |
+| - | ------------------ | ---------------- |
+| First run | 32 | 22 |
+| Order swapped | 27 | 25 |
+| Both runs, counting each frequency once | 42 | 34 |
+
+The second run was close enough to be chance, so how much it costs is open. What
+it gives back is not: the wide looks made 45 jumps over the two runs, and one
+found a signal, which Quick Search alone had found too.
+
+Quick Search alone repeated only 17 of its first 32 frequencies in the second run.
+Twelve minutes is a sample, not a list.
+
 ## An hour of it
 
 I ran Quick Search for 61 minutes, spending about half the time on the main voice
@@ -209,10 +321,21 @@ Three things I would change:
 
 - **Stay longer for tones.** Leaving after about a second and a half, it read
   almost none, and a tone is one of the best signs of a voice channel.
-- **Recheck for longer than half a second.** A weather channel that never goes
+- **Recheck for 1.6 seconds, not half of one.** A weather channel that never goes
   off the air came back silent on half its rechecks.
 - **Expect the finds to come in waves**, because people do. One evening hour says
   nothing about a weekday morning.
+
+## Another hour: how to split the time
+
+Half an hour each, in five-minute turns. One followed a fixed rotation, the five
+main voice bands and then four others. The other chose each next band by what it
+had produced for the time spent, and how long since it was last searched. The
+fixed rotation found 34 frequencies above 54 MHz and the other 25. Mine gave the
+voice bands only a fifth of its searching, so this says that rule was worse, not
+that every such rule would be.
+
+The receiver passed all 27 checks in the hour.
 
 ## The design that follows
 
@@ -224,8 +347,7 @@ Three things I would change:
    stop, leave at once.
 4. **Recheck finds between laps** to learn how often each is on. Constant and
    occasional are both worth knowing, and neither rules a signal out.
-5. **Move time toward what is producing, slowly**, and always keep some for
-   everywhere else.
+5. **Keep to a fixed rotation**, with about half the time on the voice bands.
 6. **Save what it learns**, so tomorrow's five minutes starts from today's hour.
 
 Each lead should carry what the next step needs to pick it up: the frequency and
@@ -247,13 +369,29 @@ fast as an error.
 wrapper does not always stop what it started, and two programs on one port read
 each other's answers.
 
+**The receiver can die while everything else carries on.** Late in the evening the
+radio went on answering every command, moving through frequencies and claiming to
+search, and received nothing at all. Weather channels that had been there all
+day were gone, the signal strength read -999 everywhere, and the waterfall sent
+the same picture forever. It started about 100 seconds into a wide look, and I do
+not know the cause. Changing modes did not bring it back. Two tests ran to the end
+and reported zeros before I noticed.
+
+So check the receiver, not only the connection. Every few minutes, tune to a
+signal already known to be constant, or look for a waterfall picture that has
+stopped changing. If it is dead, say so and stop, because an empty result looks
+the same as a quiet night.
+
 ## Still unverified
 
 - Anything longer than an hour, and any other time of day.
 - How many of the finds are voice. One was confirmed. The rest have not been
   listened to.
-- Whether one way of splitting the time beats another. An hour is too little to
-  tell.
+- What killed the receiver. Turning the radio off and on fixed it, and it has
+  since got through two 27-minute runs, 12 wide looks included, without a repeat.
+- Whether a wide look earns its place in a run of hours, where brief signals have
+  more time to turn up.
+- The best sensitivity for the wide look. That test was lost to the dead receiver.
 - Whether the noise patterns are the same on a second radio.
 - Whether Close Call can run alongside Quick Search, or is worth a turn of its
   own.
