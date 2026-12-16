@@ -87,6 +87,7 @@ var All = [][]string{
 	{"favorites", "scan"},
 	{"headphone"},
 	{"headphone", "set"},
+	{"hunt"},
 	{"key"},
 	{"location"},
 	{"location", "gps"},
