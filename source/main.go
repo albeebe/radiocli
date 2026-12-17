@@ -53,6 +53,7 @@ import (
 	"github.com/albeebe/radiocli/internal/commands/volume"
 	"github.com/albeebe/radiocli/internal/commands/weather"
 	"github.com/albeebe/radiocli/internal/commandtree"
+	"github.com/albeebe/radiocli/internal/device"
 	"github.com/albeebe/radiocli/internal/portlock"
 	"github.com/spf13/cobra"
 )
@@ -145,6 +146,10 @@ func run() int {
 		}
 		return cmd
 	}
+
+	// Let a command that was not told which scanner to use find the one that is
+	// attached.
+	app.FindDevices = device.Attached
 
 	// Let commands invoke other commands in this process. The closure lives
 	// here because this is the only place that knows the command list, and

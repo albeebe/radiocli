@@ -76,6 +76,16 @@ type App struct {
 	// necessarily a test.
 	Reader func() *App
 
+	// FindDevices lists the scanners attached to this computer, and the ports
+	// another invocation is using. It is set by main, to device.Attached, and
+	// is what lets a command run without --device: see ResolveDevice.
+	//
+	// It is nil unless main set it, which is every real invocation and not
+	// necessarily a test. That is deliberate. A test that names no scanner must
+	// not go looking for one, because the one it found would be somebody's
+	// actual radio.
+	FindDevices func(ctx context.Context, log *slog.Logger) (found []device.Info, busy []string, err error)
+
 	// device is the scanner connection, opened on first use by Device. It is
 	// unexported so nothing can use a connection that was never opened.
 	device *device.Scanner
@@ -104,9 +114,10 @@ type App struct {
 	closers []func() error
 }
 
-// ErrNoDevice is returned when no scanner was named. Commands can test for it
-// to tell "you did not say which scanner" apart from "the scanner is
-// unreachable", which need different advice.
+// ErrNoDevice is returned when no scanner was named and there is not a single
+// obvious one to use. Commands can test for it to tell "you did not say which
+// scanner" apart from "the scanner is unreachable", which need different
+// advice.
 var ErrNoDevice = errors.New("no scanner named")
 
 // openDevice opens the scanner connection on the named serial port. It is a
@@ -243,14 +254,15 @@ type Config struct {
 	Output OutputFormat `json:"output"`
 
 	// Device is the serial port of the scanner to talk to, such as
-	// /dev/tty.usbmodem14201. It is set by --device, and every command that
-	// touches the scanner needs it.
+	// /dev/tty.usbmodem14201. It is set by --device. Left
+	// empty, ResolveDevice fills it in with the only scanner attached, and
+	// refuses when there is more than one.
 	//
 	// It is deliberately not in the config file. A remembered scanner is a
 	// command aimed at whatever was chosen once, which on a machine that has
 	// had more than one attached is a command aimed at the wrong radio with
-	// nothing on screen to say so. Naming the port every time is longer to
-	// type and impossible to get quietly wrong.
+	// nothing on screen to say so. Using the only one attached has no such
+	// problem, because it is decided afresh every time from what is there.
 	Device string `json:"-"`
 
 	// Pace is how quickly keys are sent to the scanner. It is a setting rather

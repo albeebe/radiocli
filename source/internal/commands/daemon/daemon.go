@@ -38,8 +38,9 @@ func New(app *appcontext.App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "daemon",
 		Short: "Hold a scanner and run other invocations' commands on it",
-		Long: "Daemon claims the scanner named with --device and keeps it, answering commands\n" +
-			"from other invocations of this tool over a socket. It runs until interrupted.\n\n" +
+		Long: "Daemon claims a scanner and keeps it, answering commands from other invocations\n" +
+			"of this tool over a socket. It runs until interrupted. Name the scanner with\n" +
+			"--device, or leave it off to hold the only one attached.\n\n" +
 			"Without it, the second command to want a scanner is refused while the first is\n" +
 			"using it. With it, that command waits its turn and then runs, and so does the\n" +
 			"one after that. Commands still run one at a time, because the scanner answers\n" +
@@ -67,6 +68,12 @@ func New(app *appcontext.App) *cobra.Command {
 				orphaned := make(chan struct{})
 				go watchParent(app.Stdin, orphaned)
 				opts.Orphaned = orphaned
+			}
+
+			// Settled here rather than left to the opening of the scanner,
+			// because the port is also what the daemon's socket is named after.
+			if err := app.ResolveDevice(cmd.Context()); err != nil {
+				return err
 			}
 			return broker.Serve(cmd.Context(), app, app.Config.Device, opts)
 		},

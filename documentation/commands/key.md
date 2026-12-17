@@ -12,12 +12,12 @@ front of the radio can reach, and the least predictable, because what a key
 does depends entirely on what is already on the screen. Prefer a command that
 names what it does whenever one exists.
 
-Several keys may be given at once and are pressed in the order written.
-Presses are paced by [`--pace`](../global_flags.md), which leaves a gap
-between one key and the next so the scanner has time to act and redraw; this
-is the only family of commands that flag affects. Every key name is checked
-before the scanner is opened, so a typo in a run of five presses none of them.
-It needs a scanner, so name one with `--device`.
+Several keys may be given at once and are pressed in the order written. Presses
+are paced by [`--pace`](../global_flags.md), which leaves a gap between one key
+and the next so the scanner has time to act and redraw; this is the only family
+of commands that flag affects. Every key name is checked before the scanner is
+opened, so a typo in a run of five presses none of them. It needs a scanner,
+which is the only one attached unless `--device` names another.
 
 ## Usage
 

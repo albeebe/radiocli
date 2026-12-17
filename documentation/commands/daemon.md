@@ -13,10 +13,10 @@ process pressing keys in the middle of that leaves the scanner somewhere neither
 of them meant. So while one command is using the scanner, the next one is
 refused with `in use by another radiocli`.
 
-`daemon` claims the scanner named with `--device`, keeps it, and answers
-commands from other invocations over a socket. Commands still run one at a time,
-because the scanner still answers one at a time. What changes is that being
-second means waiting rather than failing.
+`daemon` claims a scanner, which is the only one attached unless `--device`
+names another, keeps it, and answers commands from other invocations over a
+socket. Commands still run one at a time, because the scanner still answers one
+at a time. What changes is that being second means waiting rather than failing.
 
 **No `radiocli` command starts this for you.** Commands look for a daemon only
 after being refused the scanner, and behave exactly as they always did when
@@ -136,8 +136,8 @@ a daemon by hand.
 
 ### Global flags that change this command
 
-- `--device` names the scanner to hold, and is required. Get the value from the
-  `port` column of [`devices`](devices.md).
+- `--device` names the scanner to hold. Get the value from the `port` column of
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--verbose` logs each connection and each command run, which is the way to see
   what the clients are doing.
 
@@ -242,7 +242,7 @@ command can produce are listed in [global flags](../global_flags.md).
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no scanner named: name one with --device` | No port was passed. A daemon holds one specific scanner, so it cannot guess. | Pass `--device` with a port from [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: <port> is in use by another radiocli` | Something else already holds this scanner, possibly another daemon. | Stop the other one, or pass `--wait` to queue behind it. |
 | `error: making <path>: <detail>` | The directory the socket goes in could not be created. | Check the temporary directory is writable. |
 | `error: restricting <path>: <detail>` | The socket directory, or the socket itself, could not be locked down to this account. Something else on the machine owns that path. | Remove the offending directory under the temporary directory, or check nothing else is writing there. |

@@ -360,8 +360,8 @@ socket wired out of phase.
 
 ### Global flags that change this command
 
-- `--device` names the scanner whose daemon holds the audio. Required unless
-  `--input` is given.
+- `--device` names the scanner whose daemon holds the audio. Only needed when
+  more than one scanner is attached, and not used when `--input` is given.
 - `-v`, `--verbose` adds debug lines, including what the speakers had to do to
   keep up.
 
@@ -433,7 +433,7 @@ what arrives in real time is played in real time.
 
 | Error | Meaning | Fix |
 | ----- | ------- | --- |
-| `error: no scanner named: name one with --device, or pass --input to listen to a sound input directly` | Neither a scanner nor a sound input was given, so there is nothing to play. | Pass `--device`, or `--input` to open an input directly. |
+| `error: no scanner named, and more than one is attached: ...` | Neither a scanner nor a sound input was given, and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed, or `--input` to open an input directly. |
 | `error: no radiocli daemon is running for this scanner. ...` | Nothing is holding this scanner's sound input. | Start a daemon with `--audio`, or pass `--input` to open one directly. |
 | `error: this daemon is not holding a sound input, ...` | A daemon is running, but it was started without `--audio`. | Stop it and start it again with `--audio`. |
 | `error: no sound input by that name: "..."` | `--input`, or the daemon's `--audio`, named something not attached. | Run `radiocli audio` to see the names. |
@@ -538,8 +538,8 @@ on is a fact about the cable rather than about who is listening.
 
 ### Global flags that change this command
 
-- `--device` names the scanner whose daemon to ask for audio. Required unless
-  `--input` is given.
+- `--device` names the scanner whose daemon to ask for audio. Only needed when
+  more than one scanner is attached, and not used when `--input` is given.
 - `-v`, `--verbose` logs the level meter and the daemon's own messages.
 
 `--output` and `--pace` have no effect. The audio is bytes rather than a
@@ -645,8 +645,8 @@ it hears a transmission, together with a JSON file of the same name describing
 what that transmission was: the system, the department, the channel, and the
 frequency or talkgroup behind it. Those descriptions are what make a night's
 recordings searchable with ordinary tools rather than something to scroll
-through. It records a scanner rather than a sound card, so `--device` is
-required as well as the audio: naming the radio is what lets every file be
+through. It records a scanner rather than a sound card, so a scanner has to be
+attached as well as the audio: having the radio is what lets every file be
 labelled, and it is what lets the command check that the input really is the
 scanner rather than a microphone picking up the room. Nothing on the scanner is
 changed and no key is pressed; everything written goes under the destination
@@ -917,10 +917,11 @@ to decide about.
 
 ### Global flags that change this command
 
-- `--device` is **required**, and names the scanner. Get the value from the
-  `port` column of [`devices`](devices.md). Without it the command refuses to
-  start, because it would have nothing to label recordings with and no way to
-  check the input against the radio.
+- `--device` names the scanner. Get the value from the `port` column of
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
+  With no scanner at all the command refuses to start, because it would have
+  nothing to label recordings with and no way to check the input against the
+  radio.
 - `-o`, `--output` selects whether each finished recording is printed as a line
   or as a JSON object.
 - `-v`, `--verbose` prints a level reading to stderr every two seconds, which is
@@ -1144,7 +1145,7 @@ The colour is dropped when stderr is not a terminal, and when `NO_COLOR` is set.
 
 | Error | Meaning | Fix |
 | ----- | ------- | --- |
-| `error: no scanner named: "audio record" needs the scanner as well as its audio, ...` | `--device` was not given. | Pass `--device` with the port from [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: ...` | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: invalid naming template: "..." is not a token: the tokens are ...` | `--template` used a token that does not exist. | Use one of the tokens listed in the message. |
 | `error: invalid naming template: "..." has a "{" that is never closed` | A brace in `--template` was left open. | Close it, or write `{{` for a literal brace. |
 | `error: invalid naming template: "..." has no tokens in it, so every recording would be given the same name` | `--template` was plain text. | Add at least one token, such as `{time}`. |

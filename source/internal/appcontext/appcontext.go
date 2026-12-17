@@ -22,6 +22,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/albeebe/radiocli/internal/device"
 	"github.com/albeebe/radiocli/internal/portlock"
@@ -114,11 +115,14 @@ func (a *App) Borrow() *App {
 //   - ctx: context for cancellation and timeouts while opening the port
 //
 // Returns:
-//   - *device.Scanner connected to the configured serial port
-//   - error if no scanner was named or the port cannot be opened
+//   - *device.Scanner connected to the configured serial port, or to the only
+//     scanner attached when none was configured
+//   - error if there is no telling which scanner is meant, or the port cannot
+//     be opened
 //
 // Errors:
-//   - ErrNoDevice: if Config.Device is empty
+//   - ErrNoDevice: if no scanner was named and more than one is attached
+//   - device.ErrNoScanners: if no scanner was named and none is attached
 //   - portlock.ErrBusy: if another invocation of the tool holds the port
 func (a *App) Device(ctx context.Context) (*device.Scanner, error) {
 	if a.device != nil {
@@ -139,8 +143,8 @@ func (a *App) Device(ctx context.Context) (*device.Scanner, error) {
 		return a.device, nil
 	}
 
-	if a.Config.Device == "" {
-		return nil, fmt.Errorf("%w: name one with --device, or run \"radiocli devices\" to see what is attached", ErrNoDevice)
+	if err := a.ResolveDevice(ctx); err != nil {
+		return nil, err
 	}
 
 	client, err := openDevice(ctx, a.Config.Device, a.Config.Wait, a.Log)
@@ -157,6 +161,76 @@ func (a *App) Device(ctx context.Context) (*device.Scanner, error) {
 
 	a.SetDevice(client)
 	return client, nil
+}
+
+// ResolveDevice settles which scanner this invocation talks to, leaving its
+// port in Config.Device.
+//
+// A port named with --device is taken as it is. Otherwise the only scanner
+// attached is used, because there is nothing else the command could have
+// meant. With more than one attached it refuses rather than picking, since a
+// command sent to the wrong radio looks exactly like one that worked.
+//
+// Device calls this itself. Only a command that needs the port without opening
+// it, such as one looking for the daemon holding it, has to call it directly.
+//
+// A port another invocation is using counts as a scanner even though it could
+// not be asked. Only this tool takes that claim, so it very likely is one, and
+// leaving it out would make the answer depend on who got there first: with two
+// scanners attached and one busy, the command would quietly go to the other.
+//
+// Nothing is logged here. A command refused a busy scanner is run again through
+// the daemon holding it only if it has written nothing, and a debug line would
+// count as something. Opening the scanner logs the port it used.
+//
+// Parameters:
+//   - ctx: context for cancellation while the scanners are being looked for
+//
+// Returns:
+//   - error if no port was named and there is not exactly one to use, or if
+//     the search itself failed
+//
+// Errors:
+//   - ErrNoDevice: if more than one scanner is attached, or this App has no
+//     way to look for them
+//   - device.ErrNoScanners: if no scanner is attached
+func (a *App) ResolveDevice(ctx context.Context) error {
+	if a.Config.Device != "" {
+		return nil
+	}
+
+	if a.FindDevices == nil {
+		return fmt.Errorf("%w: name one with --device, or run \"radiocli devices\" to see what is attached", ErrNoDevice)
+	}
+
+	found, busy, err := a.FindDevices(ctx, slog.New(slog.DiscardHandler))
+	if err != nil {
+		return err
+	}
+
+	switch {
+	case len(found)+len(busy) == 0:
+		return device.ErrNoScanners
+
+	case len(found)+len(busy) > 1:
+		// Listed here rather than left to the devices command, so that the
+		// port to pass is already on screen.
+		var list strings.Builder
+		for _, info := range found {
+			fmt.Fprintf(&list, "\n  %s", info)
+		}
+		for _, port := range busy {
+			fmt.Fprintf(&list, "\n  %s (in use by another radiocli)", port)
+		}
+		return fmt.Errorf("%w, and more than one is attached: name one with --device\n%s", ErrNoDevice, list.String())
+
+	case len(busy) == 1:
+		a.Config.Device = busy[0]
+
+	default:
+		a.Config.Device = found[0].Port
+	}
+	return nil
 }
 
 // SetDevice installs an already open connection, so it is reused instead of

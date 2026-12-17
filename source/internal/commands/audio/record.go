@@ -45,11 +45,12 @@ func newRecord(app *appcontext.App) *cobra.Command {
 		Short: "Record the scanner's transmissions to files",
 		Long: "Record writes one file per transmission, with a description of what it is\n" +
 			"beside it, until you stop it.\n\n" +
-			"It records a scanner rather than a sound card, so it needs both: --device\n" +
-			"names the radio, and the audio comes either from the input named by --input\n" +
-			"or from a daemon already holding one. Naming the radio is what makes every\n" +
-			"recording labelled, and it is what lets the tool check that the input really\n" +
-			"is the scanner rather than a microphone in the room.\n\n" +
+			"It records a scanner rather than a sound card, so it needs both. The radio\n" +
+			"is the one named by --device, or the only one attached, and the audio comes\n" +
+			"either from the input named by --input or from a daemon already holding one.\n" +
+			"Having the radio is what makes every recording labelled, and it is what lets\n" +
+			"the tool check that the input really is the scanner rather than a microphone\n" +
+			"in the room.\n\n" +
 			"Where a recording starts is found in the audio rather than taken from when\n" +
 			"the radio said it was receiving. Several seconds are kept buffered, so news\n" +
 			"arriving late cannot clip the beginning of a transmission and nothing is\n" +
@@ -762,11 +763,9 @@ func runRecord(ctx context.Context, app *appcontext.App, opts recordOptions) err
 	// command records a scanner rather than a sound card, and without the radio
 	// there is nothing to label a recording with and no way to tell the
 	// scanner's audio from a microphone in the room.
-	if app.Config.Device == "" {
-		return fmt.Errorf("%w: \"audio record\" needs the scanner as well as its audio, so that "+
-			"every recording is labelled and so that the input can be checked against the "+
-			"radio.\nName one with --device, from the PORT column of \"radiocli devices\"",
-			appcontext.ErrNoDevice)
+	if err := app.ResolveDevice(ctx); err != nil {
+		return fmt.Errorf("%w\n\n\"audio record\" needs the scanner as well as its audio, so that "+
+			"every recording is\nlabelled and so that the input can be checked against the radio", err)
 	}
 
 	if opts.gain != 0 && !opts.listen {

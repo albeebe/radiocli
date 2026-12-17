@@ -24,7 +24,8 @@ Whether the colors are drawn at all is a separate setting. See
 [`display`](display.md): in either black and white mode everything this command
 reports is stored and ignored.
 
-The command needs a scanner, so name one with `--device`.
+The command needs a scanner, which is the only one attached unless `--device`
+names another.
 
 Every area also carries **where it sits on the screen**, which is what turns a
 character position into an area and so into a color. Those positions are built
@@ -154,8 +155,8 @@ which walks a real picker end to end.
 
 ### Global flags that change this command
 
-- `--device` names the scanner to read. Get the value from the `port` column
-  of [`devices`](devices.md).
+- `--device` names the scanner to read. Get the value from the `port` column of
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--output` selects whether the colors are printed as a table or as JSON.
 - `--pace` sets the gap between key presses. This command presses several
   hundred, so anything slower than the default multiplies the time it takes:
@@ -716,7 +717,7 @@ command can produce are listed in [global flags](../global_flags.md).
 | ------- | ------- | --- |
 | `error: "<value>" is not a layout: want simple-conventional, ...` | The argument is not one of the seven layouts. The scanner was not touched. | Pass one of the seven names. |
 | `error: accepts at most 1 arg(s), received <n>` | More than one layout was given. | Pass one layout, or none for the current one. |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: the scanner is in a menu, so it is not drawing with any layout: ...` | The current layout was asked for while the scanner was in a menu. | Run [`scan`](scan.md), or name a layout. |
 | `error: the scanner is showing "<view>", which no layout covers: ...` | The scanner is on a screen none of the seven layouts draws, such as a recording or discovery screen. | Run [`scan`](scan.md), or name a layout. |
 | `error: asking the scanner what it is doing: <detail>` | The scanner did not answer the status request. | Run with `--verbose` to see the raw exchange, and check the cable. |

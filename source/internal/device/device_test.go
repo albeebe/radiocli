@@ -66,6 +66,74 @@ func answering(model string) *fakePort {
 	return &fakePort{chunks: []string{"MDL," + model + "\r"}}
 }
 
+// TestAttached tests the Attached function with 100% coverage.
+//
+// Coverage: 100% (4 test cases covering all branches)
+//
+// Test cases:
+//   - ListError: a failed listing is reported
+//   - Recognised: one Uniden port is the answer, and no port is opened
+//   - NoneRecognised: with no Uniden port, the ports are asked
+//   - SeveralRecognised: with two Uniden ports, the ports are asked
+func TestAttached(t *testing.T) {
+	uniden := func(name string) *enumerator.PortDetails {
+		return &enumerator.PortDetails{Name: name, IsUSB: true, VID: unidenVendorID, SerialNumber: "SN1"}
+	}
+	other := &enumerator.PortDetails{Name: "/dev/other", IsUSB: true, VID: "2341"}
+	answers := func(string) (serial.Port, error) { return answering("SDS150"), nil }
+
+	t.Run("ListError", func(t *testing.T) {
+		fakeDiscovery(t, nil, errors.New("the port is gone"), nil, nil)
+
+		_, _, err := Attached(context.Background(), discardLog())
+		if err == nil || !strings.Contains(err.Error(), "listing serial ports") {
+			t.Fatalf("got %v, want a listing complaint", err)
+		}
+	})
+
+	// Verify that the scanner is picked out from its neighbours without any of
+	// them being touched, which is what keeps this free.
+	t.Run("Recognised", func(t *testing.T) {
+		fakeDiscovery(t, []*enumerator.PortDetails{other, uniden("/dev/one")}, nil,
+			func(port string) (serial.Port, error) {
+				t.Errorf("%s was opened", port)
+				return nil, errors.New("not to be opened")
+			}, nil)
+
+		found, busy, err := Attached(context.Background(), discardLog())
+		if err != nil {
+			t.Fatalf("Attached: %v", err)
+		}
+		if len(busy) != 0 || len(found) != 1 || found[0].Port != "/dev/one" || found[0].Serial != "SN1" {
+			t.Fatalf("got %+v found and %q busy, want only /dev/one", found, busy)
+		}
+	})
+
+	t.Run("NoneRecognised", func(t *testing.T) {
+		fakeDiscovery(t, []*enumerator.PortDetails{other}, nil, answers, nil)
+
+		found, _, err := Attached(context.Background(), discardLog())
+		if err != nil {
+			t.Fatalf("Attached: %v", err)
+		}
+		if len(found) != 1 || found[0].Model != "SDS150" {
+			t.Fatalf("got %+v, want the port that answered", found)
+		}
+	})
+
+	t.Run("SeveralRecognised", func(t *testing.T) {
+		fakeDiscovery(t, []*enumerator.PortDetails{uniden("/dev/one"), uniden("/dev/two")}, nil, answers, nil)
+
+		found, _, err := Attached(context.Background(), discardLog())
+		if err != nil {
+			t.Fatalf("Attached: %v", err)
+		}
+		if len(found) != 2 || found[0].Model != "SDS150" {
+			t.Fatalf("got %+v, want both, asked what they are", found)
+		}
+	})
+}
+
 // TestBusyError tests the BusyError function with 100% coverage.
 //
 // Coverage: 100% (1 test case covering all branches)

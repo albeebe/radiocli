@@ -57,14 +57,15 @@ One of exactly three settings. Any other name is refused and nothing is written.
 Five names are refused with a reason rather than treated as unknown. `device`
 is never a setting, because which scanner to talk to is a property of the
 invocation rather than of the machine, so it is only ever the global `--device`
-flag; run [`devices`](devices.md) to see what is attached. `wait` is never a
-setting, because how long to wait for another `radiocli` to finish with the
-scanner is a property of the caller rather than of the machine, so it is only
-ever the global `--wait` flag. `config` is never a setting, because the
-config file cannot name itself; pass the global `--config` flag to read or write
-a different file. `macro` and `macros` are never settings, because a macro is a
-list of commands rather than a single value and there can be any number of them;
-they are read and written by [`config macro`](config_macro.md).
+flag, and without it the only scanner attached is used; run
+[`devices`](devices.md) to see what is attached. `wait` is never a setting,
+because how long to wait for another `radiocli` to finish with the scanner is a
+property of the caller rather than of the machine, so it is only ever the
+global `--wait` flag. `config` is never a setting, because the config file
+cannot name itself; pass the global `--config` flag to read or write a
+different file. `macro` and `macros` are never settings, because a macro is a
+list of commands rather than a single value and there can be any number of
+them; they are read and written by [`config macro`](config_macro.md).
 
 ### `<value>`
 
@@ -198,7 +199,7 @@ command can produce are listed in [global flags](../global_flags.md).
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
 | `error: no setting called "<name>": the settings are output, pace, verbose` | That name is not a setting. | Use one of the three names in the message. Nothing was written. |
-| `error: "device" is not a setting: which scanner to talk to is a property of the invocation rather than of this machine, so it is only ever the --device flag: run "radiocli devices" to see what is attached` | `device` is a flag, never a stored setting. The tool remembers no scanner. | Pass `--device` on every command that talks to one. Nothing was written. |
+| `error: "device" is not a setting: which scanner to talk to is a property of the invocation rather than of this machine, so it is only ever the --device flag, and without it the only scanner attached is used: run "radiocli devices" to see what is attached` | `device` is a flag, never a stored setting. The tool remembers no scanner. | Pass `--device` on each command when more than one is attached. Nothing was written. |
 | `error: "wait" is not a setting: how long to wait for another radiocli is a property of the caller rather than of this machine, so it is only ever the --wait flag` | `wait` is a flag, never a stored setting. | Pass `--wait` on the command that needs it. Nothing was written. |
 | `error: "config" is not a setting: the config file cannot name itself: pass --config to read or write a different one` | The path of the config file is not kept inside it. | Pass `--config` to use a different file. Nothing was written. |
 | `error: "macros" is not a setting: a macro is a list of commands rather than a single value, and there can be any number of them, so they have a command of their own: run "radiocli config macro"` | Macros are a list, so they are not reachable through `get`, `set` or `unset`. The same message answers `macro`. | Use [`config macro`](config_macro.md). Nothing was written. |

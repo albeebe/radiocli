@@ -14,9 +14,10 @@ index to go one level further down.
 
 The list to look inside can be named by its index, which
 [`favorites`](favorites.md) reports under `-o json`, or by its name, which is
-easier to type and costs one extra exchange with the scanner. The command
-reads only: it changes nothing on the scanner and writes nothing to the config
-file. It needs a scanner, so name one with `--device`.
+easier to type and costs one extra exchange with the scanner. The command reads
+only: it changes nothing on the scanner and writes nothing to the config file.
+It needs a scanner, which is the only one attached unless `--device` names
+another.
 
 ## Usage
 
@@ -88,9 +89,8 @@ either case. [`scanning systems`](scanning.md) is how the database gets read.
 
 ### Global flags that change this command
 
-- `--device` names the scanner to read. Get the value from the `port` column
-  of [`devices`](devices.md). Without it the command fails with
-  `no scanner named`.
+- `--device` names the scanner to read. Get the value from the `port` column of
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--output` selects whether the systems are printed as a table or as JSON.
 
 `--pace` has no effect on the bare command or on `goto`, neither of which
@@ -392,7 +392,7 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: <n> favorites lists are called "<name>": name one by its index instead` | Two or more lists share the name given. | Use the index, from [`favorites`](favorites.md) with `-o json`. |
 | `error: "Full Database" is the scanner's built-in database rather than a favorites list, and asking it for its systems ...` | The database was named, by name or by its reserved index. The request it would send locks the scanner up. | Run [`scanning systems`](scanning.md), which reads the database by turning the knob. |
 | `error: "Search with Scan" is built into the scanner rather than a favorites list, and holds no systems of its own ...` | The built-in search source was named. It sweeps frequency ranges and holds no systems. | Name a favorites list instead, from [`favorites`](favorites.md). |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: reading the favorites lists: <detail>` | The list had to be looked up by name or checked for existence, and that read failed. | Run with `--verbose` to see the raw exchange. |
 | `error: reading the systems: <detail>` | The scanner did not answer the request for the systems. | Run with `--verbose` to see the raw exchange, and check the firmware version with [`status`](status.md). |
 | `error: reading the systems: the scanner answered with a FL list instead of a SYS list, which is how this firmware refuses a list it cannot produce` | The scanner returned the wrong kind of document. | Report it: this is the failure mode that stops channels being listed, and it is not expected here. |

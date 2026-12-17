@@ -73,10 +73,10 @@ Connect the SDS150 to the computer with its USB cable and turn it on. The scanne
 radiocli devices
 ```
 
-That prints the scanner and, in the `PORT` column, the name of the port to use. Every command that talks to the radio needs that port passed with `--device`, because nothing is remembered between runs. Putting it in a shell variable keeps things short:
+That prints the scanner and the port it is on. With one scanner attached that is all there is to it, because every command uses the one it finds. With more than one, say which you mean by passing its port with `--device`:
 
 ```
-SDS=/dev/cu.usbmodem00000000000011
+radiocli --device /dev/cu.usbmodem00000000000011 status
 ```
 
 One thing the cable does not carry is sound. The scanner's audio leaves through its headphone socket like any radio, so hearing it on the computer means running an audio cable into an input. The `audio` command lists the inputs available, and once the cable is in, `audio record` keeps a file of every transmission.
@@ -84,14 +84,14 @@ One thing the cable does not carry is sound. The scanner's audio leaves through 
 ## First commands
 
 ```
-radiocli --device $SDS status             # confirm it answers, and what it is doing
-radiocli --device $SDS screen             # the display, as text
-radiocli --device $SDS scanning systems   # the systems being cycled through
-radiocli --device $SDS tune 162.550       # park it on one frequency
-radiocli --device $SDS scan               # back to scanning
+radiocli status             # confirm it answers, and what it is doing
+radiocli screen             # the display, as text
+radiocli scanning systems   # the systems being cycled through
+radiocli tune 162.550       # park it on one frequency
+radiocli scan               # back to scanning
 ```
 
-The commands that never need `--device` are `devices` and `audio`, which look at this computer rather than at a scanner, `version`, `config` and `update`, which are about the tool itself, `backup`, which reads the memory card instead of the serial port, and `colors palette`, which prints a built-in table.
+The commands that have no use for `--device` are `devices` and `audio`, which look at this computer rather than at a scanner, `version`, `config` and `update`, which are about the tool itself, `backup`, which reads the memory card instead of the serial port, and `colors palette`, which prints a built-in table.
 
 ## What it can do
 
@@ -111,8 +111,8 @@ The full command reference is in [documentation/commands/](documentation/command
 Every listing command speaks JSON with `-o json`. This is the part that makes the tool agent-friendly: an AI agent with terminal access can discover the commands with `--help`, run them, and parse the answers, with no wrapper needed. Results go to stdout and everything else, progress, prompts and errors, goes to stderr, so redirecting stderr leaves stdout holding only the answer.
 
 ```
-radiocli --device $SDS scanning systems -o json
-radiocli --device $SDS favorites -o json | jq -r '.[] | select(.monitored) | .name'
+radiocli scanning systems -o json
+radiocli favorites -o json | jq -r '.[] | select(.monitored) | .name'
 ```
 
 Flags that work on every command, along with the config file and its location per operating system, are documented in [documentation/global_flags.md](documentation/global_flags.md).

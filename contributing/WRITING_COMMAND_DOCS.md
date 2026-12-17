@@ -324,7 +324,8 @@ voltage, and the current flowing in or out. The current tells you which way the
 charge is moving, so a scanner that is plugged in but not actually charging is
 visible here rather than only as a battery that never fills. The command reads
 only: it changes nothing on the scanner and writes nothing to the config file.
-It needs a scanner, so name one with `--device`.
+It needs a scanner, which is the only one attached unless `--device` names
+another.
 
 ## Usage
 
@@ -344,8 +345,7 @@ radiocli battery [flags]
 ### Global flags that change this command
 
 - `--device` names the scanner to read. Get the value from the `port` column of
-  [`devices`](devices.md). Without it the command fails with
-  `no scanner named`.
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--output` selects whether the readings are printed as lines or as JSON.
 
 `--pace` has no effect here. This command presses no keys.
@@ -380,6 +380,6 @@ Under `--output json`, stdout holds one object:
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `no scanner named` | No port was passed with `--device`. | Pass `--device` with a port from [`devices`](devices.md). |
+| `no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `reading the battery: <detail>` | The scanner answered, but not with a reading it could parse. | Run with `--verbose` to see the raw exchange. |
 ````

@@ -34,8 +34,8 @@ Only a trunked system has sites. A conventional system reports none, which is a
 complete answer rather than a failure.
 
 This asks the scanner directly and takes one exchange. Listing does not stop
-the scanner scanning; creating and deleting do. It needs a scanner, so name
-one with `--device`.
+the scanner scanning; creating and deleting do. It needs a scanner, which is
+the only one attached unless `--device` names another.
 
 ## Usage
 

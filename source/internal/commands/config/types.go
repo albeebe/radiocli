@@ -41,8 +41,9 @@ var savedConfig = func(app *appcontext.App) (*appcontext.Config, error) {
 // would think to look.
 var notSettings = map[string]string{
 	"device": "which scanner to talk to is a property of the invocation rather " +
-		"than of this machine, so it is only ever the --device flag: run " +
-		"\"radiocli devices\" to see what is attached",
+		"than of this machine, so it is only ever the --device flag, " +
+		"and without it the only scanner attached is used: run \"radiocli devices\" " +
+		"to see what is attached",
 	"wait": "how long to wait for another radiocli is a property of the caller " +
 		"rather than of this machine, so it is only ever the --wait flag",
 	"config": "the config file cannot name itself: pass --config to read or write " +

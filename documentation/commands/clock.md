@@ -19,13 +19,14 @@ in a row of digits.
 Two subcommands correct it. `clock sync` copies this computer's current time
 onto the scanner, which is the usual repair. `clock set` takes a date and time
 of your own, for a scanner that should read something other than what this
-computer says, and accepts a date or a time on its own to change just that
-half while leaving the other exactly as it was. Both print what the scanner
-holds afterwards rather than what it was asked for, so a value the scanner did
-not take is visible straight away instead of being reported as a success.
-Reading and writing are separate words on purpose: the short form can only
-ever read, so checking the clock can never turn into changing it by mistake.
-All three forms need a scanner, so name one with `--device`.
+computer says, and accepts a date or a time on its own to change just that half
+while leaving the other exactly as it was. Both print what the scanner holds
+afterwards rather than what it was asked for, so a value the scanner did not
+take is visible straight away instead of being reported as a success. Reading
+and writing are separate words on purpose: the short form can only ever read,
+so checking the clock can never turn into changing it by mistake. All three
+forms need a scanner, which is the only one attached unless `--device` names
+another.
 
 ## Usage
 
@@ -117,9 +118,9 @@ error: unknown command "14:30" for "radiocli clock"
 
 ### Global flags that change these commands
 
-- `--device` names the scanner to read or change. Get the value from the
-  `port` column of [`devices`](devices.md). Without it the command fails with
-  `no scanner named`.
+- `--device` names the scanner to read or change. Get the value from the `port`
+  column of [`devices`](devices.md). Only needed when more than one scanner is
+  attached.
 - `--output` selects whether the reading is printed as lines or as JSON. It
   applies to `set` and `sync` as well as to the bare command.
 
@@ -198,7 +199,7 @@ $ radiocli clock -o json
 }
 ```
 
-Correcting a scanner other than the selected one:
+Correcting one scanner when more than one is attached:
 
 ```
 radiocli --device /dev/cu.usbmodem00000000000011 clock sync
@@ -283,7 +284,7 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: accepts 1 arg(s), received 0` | `clock set` was run with no date and time. | Give a value, or use `clock sync` to take this computer's. |
 | `error: invalid date and time "<value>": want "2026-08-02 14:30:00", a date alone such as "2026-08-02", or a time alone such as "14:30"` | The value is not in one of the accepted forms. | Rewrite it in one of the forms listed above. |
 | `error: unknown command "<value>" for "radiocli clock"` | A date or time was passed to the bare command. | Use `clock set <datetime>`, or `clock sync`. |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: opening <port>: no such file or directory (run "radiocli devices" to see what is attached)` | The named port does not exist. | Run [`devices`](devices.md) to find the current port, and pass that. |
 | `error: reading the clock: <detail>` | The scanner answered, but not with a clock reading it could parse. | Run with `--verbose` to see the raw exchange, and check the firmware version with [`status`](status.md). |
 | `error: reading the clock before changing it: <detail>` | `clock set` was given only a date or only a time, and the scanner would not report the half that was to be kept. Nothing was changed. | Give a full date and time, which needs no reading first, or use `clock sync`. |

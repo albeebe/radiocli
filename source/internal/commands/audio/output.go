@@ -156,12 +156,11 @@ func outputDirect(ctx context.Context, app *appcontext.App, input, format string
 //   - bitrate: bits per second, used only when the format is formatOpus
 //
 // Returns:
-//   - error if no device was named, if no daemon is holding that device, or if
+//   - error if there is no telling which scanner is meant, if no daemon is holding that device, or if
 //     the relay itself fails; nil once ctx is cancelled
 func outputViaDaemon(ctx context.Context, app *appcontext.App, format string, bitrate int) error {
-	if app.Config.Device == "" {
-		return fmt.Errorf("%w: name one with --device, or pass --input to open a sound "+
-			"input directly", appcontext.ErrNoDevice)
+	if err := app.ResolveDevice(ctx); err != nil {
+		return fmt.Errorf("%w\n\nOr pass --input to open a sound input directly", err)
 	}
 
 	stream, err := broker.DialAudio(app.Config.Device, format, bitrate)

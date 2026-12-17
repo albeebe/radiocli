@@ -86,6 +86,10 @@ const (
 	// had not changed when it had.
 	rebuildTimeout = 30 * time.Second
 
+	// unidenVendorID is the USB vendor ID Uniden's scanners carry, as the
+	// serial port listing writes it.
+	unidenVendorID = "1965"
+
 	// probeTimeout is how long an unidentified port gets to prove it is a
 	// scanner. Discover pays this once per candidate port, so it stays short.
 	probeTimeout = time.Second

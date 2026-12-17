@@ -12,10 +12,10 @@ followed by a level changes it, and prints what the scanner holds afterwards
 rather than what it was asked for, so a level the scanner did not take is
 visible straight away instead of being reported as a success. Reading and
 setting are separate words on purpose: the short form can only ever read, so
-checking the volume can never turn into changing it by mistake. A level
-outside 0 to 15 is refused before the scanner is opened, which means a typo
-costs nothing and fails the same way whether or not a scanner is attached.
-Both forms need a scanner, so name one with `--device`.
+checking the volume can never turn into changing it by mistake. A level outside
+0 to 15 is refused before the scanner is opened, which means a typo costs
+nothing and fails the same way whether or not a scanner is attached. Both forms
+need a scanner, which is the only one attached unless `--device` names another.
 
 ## Usage
 
@@ -60,9 +60,9 @@ error: unknown command "8" for "radiocli volume"
 
 ### Global flags that change these commands
 
-- `--device` names the scanner to read or change. Get the value from the
-  `port` column of [`devices`](devices.md). Without it the command fails with
-  `no scanner named`.
+- `--device` names the scanner to read or change. Get the value from the `port`
+  column of [`devices`](devices.md). Only needed when more than one scanner is
+  attached.
 - `--output` selects whether the level is printed as a line or as JSON. It
   applies to `volume set` as well as to `volume`.
 
@@ -102,7 +102,7 @@ $ radiocli volume -o json
 }
 ```
 
-Changing the volume on a scanner other than the selected one:
+Changing the volume on one scanner when more than one is attached:
 
 ```
 radiocli --device /dev/cu.usbmodem00000000000011 volume set 5
@@ -152,7 +152,7 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: invalid volume level "<value>": want a whole number from 0 to 15` | The level is not a whole number. | Pass a plain number, with no decimal point, sign, or unit. |
 | `error: volume level <n> is out of range: want 0 to 15` | The level is a whole number, but outside what the scanner takes. | Use a level from `0` to `15`. |
 | `error: unknown command "<value>" for "radiocli volume"` | A level was passed to the bare command. | Use `volume set <level>` to change the volume. |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: opening <port>: no such file or directory (run "radiocli devices" to see what is attached)` | The named port does not exist. | Run [`devices`](devices.md) to find the current port, and pass that. |
 | `error: reading the volume: <detail>` | The scanner answered, but not with a volume level it could parse. | Run with `--verbose` to see the raw exchange, and check the firmware version with [`status`](status.md). |
 | `error: setting the volume: <detail>` | The scanner refused the change. It answers a level it cannot take right now the same way it answers one it does not understand. | Check the scanner is not held in a menu, and run with `--verbose` to see the raw exchange. |

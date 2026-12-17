@@ -16,7 +16,7 @@ reading taken at that instant, not a verdict on the frequency; a channel that is
 quiet right now reads the same as one nobody uses.
 
 The frequency is read as megahertz unless it carries a unit. It needs a
-scanner, so name one with `--device`.
+scanner, which is the only one attached unless `--device` names another.
 
 ## Usage
 
@@ -70,8 +70,8 @@ receive](#what-the-scanner-can-receive).
 
 ### Global flags that change this command
 
-- `--device` names the scanner to tune. Get the value from the `port` column
-  of [`devices`](devices.md).
+- `--device` names the scanner to tune. Get the value from the `port` column of
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--output` selects whether the result is printed as lines or as JSON.
 
 `--pace` has no effect here. This command presses no keys.

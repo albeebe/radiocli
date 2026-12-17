@@ -12,7 +12,8 @@ for silence. This command spells them `auto`, `1` to `15`, and `off`.
 **The setting is not in the scanner's remote protocol.** It lives in a menu, so
 even reading it walks the scanner into Settings and back out, which takes about
 two seconds and stops the scan while it runs. That is worth knowing before this
-is put anywhere it runs often. It needs a scanner, so name one with `--device`.
+is put anywhere it runs often. It needs a scanner, which is the only one
+attached unless `--device` names another.
 
 The bare command reads. Changing the scanner is a separate verb, so no reading
 can turn into a write by mistake. Every write reads the setting back afterwards
@@ -226,7 +227,7 @@ Under `--output json`, one object:
 | ------- | ------- | --- |
 | `error: "16" is not a key beep setting: want auto, 1 to 15, or off` | The value is not one of the seventeen. The scanner was not touched. | Pass `auto`, a number from `1` to `15`, or `off`. |
 | `error: accepts 1 arg(s), received 0` | `set` was given no value. | Pass one of the seventeen. |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: opening the settings menu: <detail>` | The scanner refused to open its menu, which it does while it is busy with something else on screen. | Check what it is showing with [`screen`](screen.md), and clear it before trying again. |
 | `error: looking for "Adjust Key Beep": <detail>` followed by `Run "radiocli scan" to return the scanner to scanning` | The walk could not find the entry. The scanner is left inside the menus. | Run [`scan`](scan.md). Then check the entry is still called that on this firmware with [`menu open settings`](menu.md). |
 | `error: the key beep setting shows "<row>", which is none of the seventeen values this scanner is known to offer` | The highlighted row is not one of the known values, which a firmware offering something new would look like. | Run [`menu open settings`](menu.md) and press into `Adjust Key Beep` to see what it lists. |
