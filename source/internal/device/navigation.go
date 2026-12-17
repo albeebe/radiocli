@@ -30,46 +30,64 @@ type AvoidMode int
 
 // Avoid stops the scanner scanning an entry, or starts it again.
 //
-// The protocol offers no way to read back what is avoided. Use ScannerInfo or
-// List to see the current state.
+// The reply says nothing about whether it worked. An index nothing is stored
+// under is answered OK the same as a real one, so a caller has to read the entry
+// back with List to know. The scanner refuses the command in a menu.
 //
 // Parameters:
 //   - ctx: context for cancellation and timeouts
-//   - t: the entry to avoid, from Channel, Department, or System
+//   - t: the entry to avoid, from ConventionalChannel, TalkgroupChannel,
+//     Department, SiteTarget, or System
 //   - mode: how thoroughly to avoid it, or AvoidStop to scan it again
 //
 // Returns:
 //   - error if the exchange fails or the scanner refuses the command
 func (s *Scanner) Avoid(ctx context.Context, t Target, mode AvoidMode) error {
-	return s.set(ctx, fmt.Sprintf("AVD,%s%d", t.wire(), mode))
+	return s.set(ctx, fmt.Sprintf("AVD,%s,%d", t.wire(), mode))
 }
 
-// Channel returns a Target for one channel.
+// ConventionalChannel returns a Target for one channel that holds a frequency.
+//
+// There is no keyword that means "a channel". The scanner has one for a
+// frequency and another for a talkgroup, and refuses "CHN", which this used to
+// send for both.
 //
 // Parameters:
 //   - index: the channel's index, as the scanner reports it
 //
 // Returns:
 //   - Target naming that channel, for the commands that take one
-func Channel(index string) Target { return Target{Kind: "CHN", First: index} }
+func ConventionalChannel(index string) Target { return Target{Kind: "CFREQ", First: index} }
 
 // Department returns a Target for one department.
 //
 // Parameters:
 //   - index: the department's index, as the scanner reports it
+//   - system: the index of the system that holds it, which holding and stepping
+//     need
 //
 // Returns:
 //   - Target naming that department, for the commands that take one
-func Department(index string) Target { return Target{Kind: "DEPT", First: index} }
+func Department(index, system string) Target {
+	return Target{Kind: "DEPT", First: index, Second: system}
+}
 
 // Hold holds the scanner on one system, department, or channel.
 //
 // A favorites list and a site frequency cannot be held; the scanner refuses
 // those.
 //
+// This is a toggle. Sent for an entry that is already held, it releases it. And
+// an index nothing is stored under is answered OK and holds some other entry, so
+// a caller has to read back what was held rather than trust the reply.
+//
+// Holding a system or a department does not stop the scan. It confines the scan
+// to what is inside, and the mode goes on reading "Scan Mode".
+//
 // Parameters:
 //   - ctx: context for cancellation and timeouts
-//   - t: the entry to hold on, from Channel, Department, or System
+//   - t: the entry to hold on, from ConventionalChannel, TalkgroupChannel,
+//     Department, or System
 //
 // Returns:
 //   - error if the exchange fails or the scanner refuses the command
@@ -114,10 +132,13 @@ func (s *Scanner) JumpToNumberTag(ctx context.Context, favoritesList, system, ch
 
 // Next moves forward through entries of one kind, by count steps.
 //
+// It is for a scanner holding a channel. One that is scanning answers OK and
+// carries on as it was.
+//
 // Parameters:
 //   - ctx: context for cancellation and timeouts
-//   - t: which kind of entry to step through, from Channel, Department, or
-//     System
+//   - t: the entry to step from, from ConventionalChannel, TalkgroupChannel,
+//     Department, or System
 //   - count: how many steps to take, from 1 to 8
 //
 // Returns:
@@ -164,12 +185,13 @@ func (s *Scanner) PressKey(ctx context.Context, key Key, action KeyAction) error
 	return s.set(ctx, fmt.Sprintf("KEY,%s,%s", key, action))
 }
 
-// Previous moves back through entries of one kind, by count steps.
+// Previous moves back through entries of one kind, by count steps. Like Next, it
+// is for a scanner holding a channel.
 //
 // Parameters:
 //   - ctx: context for cancellation and timeouts
-//   - t: which kind of entry to step through, from Channel, Department, or
-//     System
+//   - t: the entry to step from, from ConventionalChannel, TalkgroupChannel,
+//     Department, or System
 //   - count: how many steps to take, from 1 to 8
 //
 // Returns:
@@ -194,6 +216,15 @@ func (s *Scanner) QuickSearchHold(ctx context.Context, f Frequency) error {
 	return s.set(ctx, "QSH,"+f.wire())
 }
 
+// SiteTarget returns a Target for one site of a trunked system.
+//
+// Parameters:
+//   - index: the site's index, as the scanner reports it
+//
+// Returns:
+//   - Target naming that site, for the commands that take one
+func SiteTarget(index string) Target { return Target{Kind: "SITE", First: index} }
+
 // System returns a Target for one system.
 //
 // Parameters:
@@ -202,6 +233,16 @@ func (s *Scanner) QuickSearchHold(ctx context.Context, f Frequency) error {
 // Returns:
 //   - Target naming that system, for the commands that take one
 func System(index string) Target { return Target{Kind: "SYS", First: index} }
+
+// TalkgroupChannel returns a Target for one channel that holds a talkgroup.
+//
+// Parameters:
+//   - index: the channel's index, as the scanner reports it, which is not the
+//     talkgroup number
+//
+// Returns:
+//   - Target naming that channel, for the commands that take one
+func TalkgroupChannel(index string) Target { return Target{Kind: "TGID", First: index} }
 
 // step sends one of the two stepping commands, which share a shape.
 //

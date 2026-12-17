@@ -1014,6 +1014,11 @@ type MonitorList struct {
 type Named struct {
 	Name  string `xml:"Name,attr" json:"name,omitempty"`   // The entry's name, as the scanner reports it
 	Index string `xml:"Index,attr" json:"index,omitempty"` // The scanner's own index for the entry, empty when it reports none
+
+	// Held is "On" when the scanner is held on this entry, for the elements that
+	// report it: a system, a department. It is the only sign of such a hold,
+	// because the mode goes on reading "Scan Mode".
+	Held string `xml:"Hold,attr" json:"-"`
 }
 
 // namedEither unifies the two spellings the scanner uses for the same

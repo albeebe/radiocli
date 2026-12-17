@@ -6,10 +6,10 @@ you want it listening again.
 
 ## Overview
 
-A scanner can stop scanning your favorites lists in five ways: it can be inside
-a menu, holding a single frequency, holding a single channel, sweeping a range
-of its own in a custom search, or sitting on a weather channel. Getting back
-from any of them is not one reliable command.
+A scanner can stop scanning your favorites lists in six ways: it can be inside
+a menu, holding a single frequency, holding a single channel, scanning only one
+system or department, sweeping a range of its own in a custom search, or sitting
+on a weather channel. Getting back from any of them is not one reliable command.
 
 The scanner has a command for leaving the menus and a key that does the same, the
 AVOID key, but outside the menus that same key avoids the current channel,
@@ -20,14 +20,13 @@ custom search is not stopped at all: it is moving, and it keeps moving.
 
 `scan` handles all of it. It tries the protocol's way out first, falls back to
 the key when that is refused, checks where the scanner is **before every press
-and never after**, and then returns it from quick search, from a hold, or from
-a custom search if that is where it ended up. On a scanner that is already
+and never after**, and then returns it from quick search, from a hold of any
+kind, or from a custom search if that is where it ended up. On a scanner that is already
 scanning it presses nothing at all, which makes it safe to run whenever you are
 unsure. It needs a scanner, which is the only one attached unless `--device`
 names another.
 
-**There is a fifth place, and it is the one nothing else puts right: the
-weather channels.** A scanner left there by [`weather`](weather.md) is out of
+**The weather channels are the place nothing else puts right.** A scanner left there by [`weather`](weather.md) is out of
 the menus and is parked on a weather channel, and that hold is deliberately
 left alone by every other command in the tool, so that changing the volume does
 not end the weather monitoring somebody asked for. `scan` is one of the two
@@ -77,6 +76,14 @@ $ radiocli scan
 The scanner is already out of the menus.
 The scanner is holding PUBLIC SAFETY / POLICE DEPARTMENT.
 The scanner has been released and is scanning again.
+```
+
+Returning a scanner held on one department by [`hold`](hold.md):
+
+```
+$ radiocli scan
+The scanner is already out of the menus.
+The scanner was scanning only FIRE RESCUE, and is scanning everything again.
 ```
 
 Returning a scanner left in a menu:
@@ -141,6 +148,7 @@ The notes that can be printed, in the order they appear:
 | `The scanner is holding <what>.` | It was parked on a channel. `<what>` is as much of the system, department and channel as the scanner reported. |
 | `The scanner has been released and is scanning again.` | The hold above has been cleared. |
 | `The scanner has left <mode> and is scanning again.` | It was sweeping something of its own, such as `Custom Search`, and has been sent back to the favorites lists. |
+| `The scanner was scanning only <name>, and is scanning everything again.` | It was held on one system or department, as [`hold`](hold.md) leaves it, and has been let out. Printed once for each. |
 | `The scanner has left the menus.` | The protocol's own way out worked first time. |
 | `The scanner has left the menus, after <n> key presses.` | The protocol's way out was refused, and the AVOID key was pressed until the scanner was out. |
 
@@ -196,14 +204,21 @@ Every hold the scanner has works this way, not just `Scan Hold`: `Trunk Scan
 Hold`, `Custom Search Hold`, `Service Scan Hold` and the rest are all matched,
 and all released the same way.
 
+## Holding a system or department keeps the scanner scanning
+
+[`hold department`](hold.md) and `hold system` confine the scanner rather than
+stopping it. It goes on scanning inside the one you named, and its mode stays
+`Scan Mode`. The jump to scanning mode that releases a held channel does nothing
+here, because the scanner is already in that mode. `scan` reads the hold from the
+system and the department themselves and releases each one by name.
+
 ## A custom search is not stopped, it is somewhere else
 
-The other four cases are all a scanner that has stopped. A custom search is a
-scanner that is working hard, sweeping between a lower and an upper limit,
+A custom search is a scanner that is working hard, sweeping between a lower and an upper limit,
 looking exactly as busy as a scanning one. It simply is not sweeping your
 favorites lists, and it will not go back to them on its own.
 
-That makes it the one case a person is most likely to be surprised by, because
+It surprises people because
 the screen shows a frequency changing and nothing about it says "you are not
 scanning what you think you are scanning". Only the mode does, and it reads
 `Custom Search` rather than `Scan Mode`.
@@ -220,10 +235,9 @@ range of its own, and is told apart by its screen. Naming
 the modes to leave instead would mean a firmware that adds one silently stops
 being handled.
 
-Nothing in this tool holds the scanner deliberately. Holds turn up because
-someone turned the knob, pressed one of the three soft keys along the bottom of
-the screen, or ran a command that walks the scanner's memory by turning the knob
-for you.
+Holds turn up because someone ran [`hold`](hold.md), turned the knob, pressed one
+of the three soft keys along the bottom of the screen, or ran a command that
+walks the scanner's memory by turning the knob for you.
 
 ## Errors
 
@@ -242,3 +256,5 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: the scanner is still in <mode>: press its scan key` | The jump back to scanning was sent and the scanner stayed in its own search, such as `Custom Search`. | Press the scanner's own scan key. |
 | `error: returning the scanner to scanning from the weather channels: <detail>` | The scanner refused the command that leaves the weather channels. | Run with `--verbose` to see the raw exchange, and press the soft key labelled `to Scan` on the scanner. |
 | `error: the scanner is still on the weather channels: press the key labelled "to Scan" on its screen` | The command that leaves them was sent and the scanner stayed. | Press the soft key labelled `to Scan` on the scanner. |
+| `error: releasing the hold on "<name>": <detail>` | The scanner refused to let go of the system or department it was held on. | Run the command again. If it keeps failing, restart the scanner. |
+| `error: the scanner is still held on "<name>": <detail>` | The release was sent and the scanner stayed held on that system or department. | Run the command again. If it keeps failing, restart the scanner. |

@@ -2120,3 +2120,226 @@ func Test_note(t *testing.T) {
 		}
 	})
 }
+
+// levels answers as a scanner held on a system, a department, or both, would. The
+// hold command is a toggle here as it is on the scanner.
+type levels struct {
+	mode       string // The mode it reports
+	system     bool   // Whether it is held on its system
+	department bool   // Whether it is held on its department
+	sent       []string
+	stuck      bool  // Whether it ignores what it is told
+	refuse     error // What it answers a command with, when not nil
+	failAfter  int   // How many reports it gives before the port goes, when not zero
+	reports    int
+}
+
+// conn returns a connection to the scanner these levels describe.
+func (l *levels) conn() *stubConn {
+	word := map[bool]string{true: "On", false: "Off"}
+	return &stubConn{
+		exec: func(command string) (string, error) {
+			l.sent = append(l.sent, command)
+			if l.refuse != nil || l.stuck {
+				return "", l.refuse
+			}
+			switch {
+			case strings.HasPrefix(command, "HLD,SYS"):
+				l.system = !l.system
+			case strings.HasPrefix(command, "HLD,DEPT"):
+				l.department = !l.department
+			case strings.HasPrefix(command, "JPM"):
+				l.mode = "Scan Mode"
+			}
+			return "", nil
+		},
+		execXML: func(command string) (string, error) {
+			if command == "MSI" {
+				return notInMenu(), nil
+			}
+			l.reports++
+			if l.failAfter > 0 && l.reports > l.failAfter {
+				return "", errors.New("the port is gone")
+			}
+			return fmt.Sprintf(`<ScannerInfo Mode=%q V_Screen="conventional_scan">`+
+				`<System Name="Town" Index="10" Hold=%q/><Department Name="Fire" Index="11" Hold=%q/></ScannerInfo>`,
+				l.mode, word[l.system], word[l.department]), nil
+		},
+	}
+}
+
+// TestReleaseLevels tests the ReleaseLevels function with 100% coverage.
+//
+// Coverage: 100% (6 test cases covering all branches)
+//
+// Test cases:
+//   - Nothing: a scanner held on nothing is sent nothing
+//   - Both: a system and a department are each released once, and named
+//   - AskError: a scanner that will not say what it is doing is reported
+//   - SystemError: a refusal to let go of a system is reported
+//   - AskAgainError: losing the scanner after the system is reported
+//   - DepartmentStuck: a department that stays held is reported
+func TestReleaseLevels(t *testing.T) {
+	quicken(t, 2)
+
+	// Verify that nothing is sent, because a hold sent here would take hold.
+	t.Run("Nothing", func(t *testing.T) {
+		l := &levels{mode: "Scan Mode"}
+		released, err := ReleaseLevels(context.Background(), client(l.conn()))
+		if err != nil || len(released) != 0 || len(l.sent) != 0 {
+			t.Fatalf("released %v, sent %v, error %v, want nothing at all", released, l.sent, err)
+		}
+	})
+
+	// Verify that each level is released with one command.
+	t.Run("Both", func(t *testing.T) {
+		l := &levels{mode: "Scan Mode", system: true, department: true}
+		released, err := ReleaseLevels(context.Background(), client(l.conn()))
+		if err != nil {
+			t.Fatalf("ReleaseLevels() = %v, want nil", err)
+		}
+		if got := strings.Join(released, " "); got != "Town Fire" {
+			t.Errorf("released %q, want both named", got)
+		}
+		if got := strings.Join(l.sent, " "); got != "HLD,SYS,10, HLD,DEPT,11,10" {
+			t.Errorf("sent %q, want one hold for each", got)
+		}
+	})
+
+	// Verify that a failed question is reported.
+	t.Run("AskError", func(t *testing.T) {
+		c := client(&stubConn{execXML: func(string) (string, error) { return "", errors.New("the port is gone") }})
+		if _, err := ReleaseLevels(context.Background(), c); err == nil {
+			t.Fatal("a failed question was not reported")
+		}
+	})
+
+	// Verify that a refusal names what is still held.
+	t.Run("SystemError", func(t *testing.T) {
+		l := &levels{mode: "Scan Mode", system: true, refuse: errors.New("no")}
+		_, err := ReleaseLevels(context.Background(), client(l.conn()))
+		if err == nil || !strings.Contains(err.Error(), `releasing the hold on "Town"`) {
+			t.Fatalf("error = %v, want the system named", err)
+		}
+	})
+
+	// Verify that what was released is still named when the scanner then goes.
+	t.Run("AskAgainError", func(t *testing.T) {
+		l := &levels{mode: "Scan Mode", system: true, failAfter: 2}
+		released, err := ReleaseLevels(context.Background(), client(l.conn()))
+		if err == nil || len(released) != 1 {
+			t.Fatalf("released %v with error %v, want one name and the failure", released, err)
+		}
+	})
+
+	// Verify that a hold that outlasts its release is reported.
+	t.Run("DepartmentStuck", func(t *testing.T) {
+		l := &levels{mode: "Scan Mode", department: true, stuck: true}
+		_, err := ReleaseLevels(context.Background(), client(l.conn()))
+		if err == nil || !strings.Contains(err.Error(), `still held on "Fire"`) {
+			t.Fatalf("error = %v, want the department named", err)
+		}
+	})
+}
+
+// TestScanning tests the Scanning function with 100% coverage.
+//
+// Coverage: 100% (6 test cases covering all branches)
+//
+// Test cases:
+//   - OtherMode: a search is left and a held system let go of
+//   - AlreadyScanning: a scanner with nothing to undo is sent nothing
+//   - LeaveError: a scanner that will not answer is reported
+//   - AskError: losing the scanner after leaving the menus is reported
+//   - JumpError: a refused jump is reported
+//   - Stuck: a scanner that stays in its search is reported
+func TestScanning(t *testing.T) {
+	quicken(t, 2)
+
+	// Verify that both the mode and the hold are undone.
+	t.Run("OtherMode", func(t *testing.T) {
+		l := &levels{mode: "Custom Search", system: true}
+		if err := Scanning(context.Background(), client(l.conn())); err != nil {
+			t.Fatalf("Scanning() = %v, want nil", err)
+		}
+		if l.mode != "Scan Mode" || l.system {
+			t.Errorf("left in %q with the system held %v, want neither", l.mode, l.system)
+		}
+	})
+
+	// Verify that a scanning scanner is left alone.
+	t.Run("AlreadyScanning", func(t *testing.T) {
+		l := &levels{mode: "Scan Mode"}
+		if err := Scanning(context.Background(), client(l.conn())); err != nil {
+			t.Fatalf("Scanning() = %v, want nil", err)
+		}
+		for _, command := range l.sent {
+			if command != "STS" {
+				t.Errorf("sent %q, want nothing that moves the scanner", command)
+			}
+		}
+	})
+
+	// Verify that a failure to leave the menus is reported.
+	t.Run("LeaveError", func(t *testing.T) {
+		c := client(&stubConn{execXML: func(string) (string, error) { return "", errors.New("the port is gone") }})
+		if err := Scanning(context.Background(), c); err == nil {
+			t.Fatal("a failure to leave the menus was not reported")
+		}
+	})
+
+	// Verify that losing the scanner part way is reported.
+	t.Run("AskError", func(t *testing.T) {
+		l := &levels{mode: "Scan Mode", failAfter: 1}
+		err := Scanning(context.Background(), client(l.conn()))
+		if err == nil || !strings.Contains(err.Error(), "asking the scanner what it is doing") {
+			t.Fatalf("error = %v, want the failed question", err)
+		}
+	})
+
+	// Verify that a refused jump names the mode.
+	t.Run("JumpError", func(t *testing.T) {
+		l := &levels{mode: "Custom Search"}
+		conn := l.conn()
+		answer := conn.exec
+		conn.exec = func(command string) (string, error) {
+			if strings.HasPrefix(command, "JPM") {
+				return "", errors.New("no")
+			}
+			return answer(command)
+		}
+		err := Scanning(context.Background(), client(conn))
+		if err == nil || !strings.Contains(err.Error(), "to scanning from Custom Search") {
+			t.Fatalf("error = %v, want the mode named", err)
+		}
+	})
+
+	// Verify that a scanner that does not move is reported.
+	t.Run("Stuck", func(t *testing.T) {
+		l := &levels{mode: "Custom Search", stuck: true}
+		err := Scanning(context.Background(), client(l.conn()))
+		if err == nil || !strings.Contains(err.Error(), "did not return to scanning from Custom Search") {
+			t.Fatalf("error = %v, want the mode named", err)
+		}
+	})
+}
+
+// Test_until tests the until function's one path its callers do not reach.
+//
+// Coverage: 100% (1 test case covering the cancelled path)
+//
+// Test cases:
+//   - Cancelled: a wait ends when the context does
+func Test_until(t *testing.T) {
+	// Verify that a cancelled wait stops.
+	t.Run("Cancelled", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		l := &levels{mode: "Scan Mode"}
+		err := until(ctx, client(l.conn()), func(device.ScannerInfo) bool { return false })
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("error = %v, want the cancellation", err)
+		}
+	})
+}

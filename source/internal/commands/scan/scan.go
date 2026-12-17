@@ -14,8 +14,9 @@
 // Nor is leaving the menus the whole job. A scanner can be out of them and
 // still not scanning: holding one frequency in quick search, as tune leaves it,
 // holding one channel, as turning the knob leaves it, or sweeping a range of
-// its own in a custom search, as "banks scan" leaves it. All three are handled
-// here, because "returned to scanning" is what this command promises.
+// its own in a custom search, as "banks scan" leaves it. It can also be scanning
+// nothing but one system or department, as "hold" leaves it, with nothing in its
+// mode to say so. All four are handled here, because "returned to scanning" is what this command promises.
 package scan
 
 import (
@@ -53,7 +54,8 @@ func New(app *appcontext.App) *cobra.Command {
 			"one holding a frequency after \"radiocli tune\", one holding a channel after\n" +
 			"someone turned its knob, and one sweeping a range of its own after\n" +
 			"\"radiocli banks scan\" or in a discovery session. None of them looks like a menu and none says so\n" +
-			"plainly on screen.\n\n" +
+			"plainly on screen. A scanner held on one system or department by\n" +
+			"\"radiocli hold\" goes back to scanning everything.\n\n" +
 			"Running it on a scanner that is already scanning does nothing at all.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -237,7 +239,8 @@ func presses(n int) string {
 //
 // Returns:
 //   - error if the scanner could not be taken off the weather channels,
-//     released from a hold, or brought back from a mode it was put in front of
+//     released from a hold, brought back from a mode it was put in front of, or
+//     let out of a system or department it was held on
 func resume(ctx context.Context, app *appcontext.App, client *device.Scanner) error {
 	// What the scanner is parked on makes a better sentence than the bare
 	// description Resume hands back, and it has to be read before the hold is
@@ -291,7 +294,14 @@ func resume(ctx context.Context, app *appcontext.App, client *device.Scanner) er
 	if left != "" {
 		app.Notef("The scanner has left %s and is scanning again.\n", left)
 	}
-	return nil
+
+	// Last of all, because it can only be seen once the scanner is scanning: one
+	// held on a system or a department is scanning, but nothing outside it.
+	released, err := menus.ReleaseLevels(ctx, client)
+	for _, name := range released {
+		app.Notef("The scanner was scanning only %s, and is scanning everything again.\n", name)
+	}
+	return err
 }
 
 // run returns the scanner to its operating screen.

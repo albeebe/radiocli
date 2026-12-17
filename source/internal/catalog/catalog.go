@@ -116,6 +116,7 @@ func Departments(doc string) ([]Department, error) {
 			Name:     e.Get("Name"),
 			Index:    e.Get("Index"),
 			Avoided:  !e.Is("Avoid", "Off"),
+			Avoid:    e.Get("Avoid"),
 			QuickKey: e.Optional("Q_Key"),
 		})
 	}
@@ -374,6 +375,80 @@ func Favorites(doc string) ([]FavoritesList, error) {
 	return lists, err
 }
 
+// FindChannel looks up one channel of a department, by name or by index.
+//
+// The index is checked against the department rather than taken as it stands, as
+// the Resolve functions take one. Those feed requests that fail when the index is
+// wrong. This feeds holding and avoiding, where the scanner answers OK to an
+// index nothing is stored under, so a typo has to be caught before it is sent.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to read from
+//   - department: the index of the department that holds it
+//   - want: the channel's index, or its name
+//
+// Returns:
+//   - the channel want names
+//   - error if the channels cannot be read, or if none or several match
+func FindChannel(ctx context.Context, client *device.Scanner, department, want string) (Channel, error) {
+	all, err := ReadChannels(ctx, client, department)
+	if err != nil {
+		return Channel{}, err
+	}
+	return find(want, "channel", all)
+}
+
+// FindDepartment looks up one department, and the system that holds it, by name
+// or by index. Every list has to be read either way, because an index says
+// nothing about which system it belongs to.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to read from
+//   - want: the department's index, or its name
+//
+// Returns:
+//   - the department want names
+//   - the system that holds it
+//   - error if the lists cannot be read, or if none or several match
+func FindDepartment(ctx context.Context, client *device.Scanner, want string) (Department, System, error) {
+	return findWithin(ctx, client, want, "department", ReadDepartments)
+}
+
+// FindSite looks up one site, and the system that holds it, by name or by index.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to read from
+//   - want: the site's index, or its name
+//
+// Returns:
+//   - the site want names
+//   - the system that holds it
+//   - error if the lists cannot be read, or if none or several match
+func FindSite(ctx context.Context, client *device.Scanner, want string) (Site, System, error) {
+	return findWithin(ctx, client, want, "site", ReadSites)
+}
+
+// FindSystem looks up one system by name or by index.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to read from
+//   - want: the system's index, or its name
+//
+// Returns:
+//   - the system want names
+//   - error if the lists cannot be read, or if none or several match
+func FindSystem(ctx context.Context, client *device.Scanner, want string) (System, error) {
+	all, err := EverySystem(ctx, client)
+	if err != nil {
+		return System{}, err
+	}
+	return find(want, "system", all)
+}
+
 // Frequencies reads the answer to a request for a department's conventional
 // frequencies.
 //
@@ -398,6 +473,7 @@ func Frequencies(doc string) ([]Channel, error) {
 			Index:     e.Get("Index"),
 			Frequency: e.Get("Freq"),
 			Avoided:   !e.Is("Avoid", "Off"),
+			Avoid:     e.Get("Avoid"),
 		})
 	}
 	return channels, err
@@ -866,6 +942,7 @@ func Sites(doc string) ([]Site, error) {
 			Name:     e.Get("Name"),
 			Index:    e.Get("Index"),
 			Avoided:  !e.Is("Avoid", "Off"),
+			Avoid:    e.Get("Avoid"),
 			QuickKey: e.Optional("Q_Key"),
 		})
 	}
@@ -895,6 +972,7 @@ func Systems(doc string) ([]System, error) {
 			Index:     e.Get("Index"),
 			Kind:      e.Get("Type"),
 			Avoided:   !e.Is("Avoid", "Off"),
+			Avoid:     e.Get("Avoid"),
 			QuickKey:  e.Optional("Q_Key"),
 			NumberTag: e.Optional("N_Tag"),
 		})
@@ -925,6 +1003,7 @@ func Talkgroups(doc string) ([]Channel, error) {
 			Index:     e.Get("Index"),
 			Talkgroup: e.Get("TGID"),
 			Avoided:   !e.Is("Avoid", "Off"),
+			Avoid:     e.Get("Avoid"),
 		})
 	}
 	return channels, err
@@ -991,6 +1070,78 @@ func builtInRefusal(source string) error {
 		"what it is scanning instead", source)
 }
 
+// find picks the one entry a name or an index names, and refuses an index no
+// entry carries.
+//
+// Parameters:
+//   - want: the name or index to look for
+//   - kind: what one entry is called, singular, for the messages
+//   - all: the entries to look in
+//
+// Returns:
+//   - the entry want names
+//   - error if nothing matches, or if more than one entry carries the name
+func find[T Named](want, kind string, all []T) (T, error) {
+	var none T
+
+	index, err := Resolve(want, kind, all)
+	if err != nil {
+		return none, err
+	}
+	for _, entry := range all {
+		if _, at := entry.named(); at == index {
+			return entry, nil
+		}
+	}
+	return none, fmt.Errorf("no %s has the index %s: give its name, or an index from a listing", kind, want)
+}
+
+// findWithin looks through every system for an entry that systems hold, and says
+// which system it was in.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to read from
+//   - want: the name or index to look for
+//   - kind: what one entry is called, singular, for the messages
+//   - read: how to read one system's entries
+//
+// Returns:
+//   - the entry want names
+//   - the system that holds it
+//   - error if the lists cannot be read, or if none or several match
+func findWithin[T Named](ctx context.Context, client *device.Scanner, want, kind string,
+	read func(context.Context, *device.Scanner, string) ([]T, error)) (T, System, error) {
+
+	var none T
+
+	systems, err := EverySystem(ctx, client)
+	if err != nil {
+		return none, System{}, err
+	}
+
+	var all []T
+	parents := map[string]System{}
+	for _, s := range systems {
+		held, err := read(ctx, client, s.Index)
+		if err != nil {
+			return none, System{}, err
+		}
+		for _, entry := range held {
+			_, index := entry.named()
+			parents[index] = s
+		}
+		all = append(all, held...)
+	}
+
+	found, err := find(want, kind, all)
+	if err != nil {
+		return none, System{}, err
+	}
+	_, index := found.named()
+	return found, parents[index], nil
+}
+
 // incomplete reads a list document's footer and reports whether the scanner
 // said there was more it did not send.
 //
@@ -1047,6 +1198,9 @@ func isKnown(name string) bool {
 	}
 	return false
 }
+
+// named returns the channel's name and index.
+func (c Channel) named() (string, string) { return c.Name, c.Index }
 
 // named returns the department's name and index.
 func (d Department) named() (string, string) { return d.Name, d.Index }

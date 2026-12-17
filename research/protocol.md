@@ -805,6 +805,23 @@ or a site frequency.
 
 Step count runs 1 to 8, and is how many entries to move at once.
 
+Checked on 1.00.37, 2026-12-16, with conventional systems only:
+
+- `CHN` is refused here. `HLD,CHN,17,` answers `HLD,ERR`, and `HLD,CFREQ,17,`
+  works. A talkgroup's keyword is `TGID`, which is untested.
+- `HLD` is a toggle. Sending it again for what is held lets go.
+- An index nothing is stored under is answered `OK`. The scanner holds the first
+  channel instead.
+- Holding a channel puts the mode at `Scan Hold`. Holding a system or department
+  leaves it at `Scan Mode` and the scan carries on inside. Only the `Hold="On"`
+  on that element of `GSI` says so.
+- `JPM,SCN_MODE,` releases a held channel and not a held system or department.
+  Those take the same `HLD` again.
+- `NXT` and `PRV` step from the index they are given, cross departments and
+  systems, wrap at the ends, and stop on avoided channels. Outside a hold they
+  answer `OK` and do nothing.
+- `HLD` answers `NG` inside a menu and during quick search.
+
 Number tags run 0-99 for lists and systems, 0-999 for channels.
 
 Quick search hold is refused while in the menus, during direct entry, or during
@@ -833,8 +850,14 @@ Checked 2026-12-15. [finding-signals.md](finding-signals.md) uses this to sweep.
 As with hold, a favorites list and a site frequency cannot be avoided. Read the
 result back through the scanner info or a list read.
 
-This is the command that would let the tool avoid an individual system, which
-the CLI cannot currently do.
+Checked on 1.00.37, 2026-12-16:
+
+- The parent field has to be there even when it is empty: `AVD,CFREQ,17,,2`.
+- `CHN` is refused, as it is for `HLD`. Use `CFREQ`, or `TGID` for a talkgroup,
+  which is untested.
+- `GLT` reads the three states back at once as `Avoid`, `T-Avoid` and `Off`.
+- An index nothing is stored under is answered `OK` and changes nothing.
+- It answers `NG` inside a menu.
 
 ## Quick keys
 

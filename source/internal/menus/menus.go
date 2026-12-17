@@ -489,6 +489,55 @@ func Settle(ctx context.Context, client *device.Scanner) error {
 	return nil
 }
 
+// ReleaseLevels lets go of a system or a department the scanner is held on, and
+// names what it released.
+//
+// Such a hold is not the one Resume looks for. The scanner keeps scanning, but
+// only inside what is held, and its mode goes on reading "Scan Mode". The jump to
+// scanning that releases a channel leaves it in place. Holding the same entry
+// again is what releases it, because the scanner treats that as a toggle.
+//
+// It is separate from Resume so that a command that walks a menu and tidies up
+// after itself does not end a hold somebody asked for.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to drive, which must not be holding a channel
+//
+// Returns:
+//   - the names of what was released, empty when nothing was held
+//   - error if the scanner cannot be asked what it is doing, or will not let go
+func ReleaseLevels(ctx context.Context, client *device.Scanner) ([]string, error) {
+	var released []string
+
+	info, err := client.ScannerInfo(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("asking the scanner what it is doing: %w", err)
+	}
+
+	if system := info.System; system.Held == heldOn {
+		if err := releaseLevel(ctx, client, device.System(system.Index), system.Name,
+			func(i device.ScannerInfo) device.Named { return i.System }); err != nil {
+			return nil, err
+		}
+		released = append(released, system.Name)
+
+		if info, err = client.ScannerInfo(ctx); err != nil {
+			return released, fmt.Errorf("asking the scanner what it is doing: %w", err)
+		}
+	}
+
+	if department := info.Department; department.Held == heldOn {
+		target := device.Department(department.Index, info.System.Index)
+		if err := releaseLevel(ctx, client, target, department.Name,
+			func(i device.ScannerInfo) device.Named { return i.Department }); err != nil {
+			return released, err
+		}
+		released = append(released, department.Name)
+	}
+	return released, nil
+}
+
 // Resume returns the scanner to scanning from the states that are not menus but
 // are not scanning either, and says what it did. An empty description means the
 // scanner was already scanning and nothing was needed.
@@ -541,6 +590,43 @@ func Resume(ctx context.Context, client *device.Scanner) (string, error) {
 	}
 
 	return "", nil
+}
+
+// Scanning takes the scanner from wherever it has been left to scanning
+// everything it is set to, with nothing held.
+//
+// It is for a command about to move the scanner somewhere of its own, which does
+// not care what it interrupts. The weather channels, a custom search and a
+// discovery session are all left, where Leave would stay on the first.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to drive
+//
+// Returns:
+//   - error if the menus cannot be left, if the jump to scanning fails, if the
+//     scanner is still elsewhere once the polls run out, or if it will not let go
+//     of a system or department
+func Scanning(ctx context.Context, client *device.Scanner) error {
+	if _, err := Leave(ctx, client); err != nil {
+		return err
+	}
+
+	info, err := client.ScannerInfo(ctx)
+	if err != nil {
+		return fmt.Errorf("asking the scanner what it is doing: %w", err)
+	}
+	if !info.Scanning() {
+		if err := client.JumpToMode(ctx, device.ScanModeScan, ""); err != nil {
+			return fmt.Errorf("returning the scanner to scanning from %s: %w", info.Mode, err)
+		}
+		if err := until(ctx, client, device.ScannerInfo.Scanning); err != nil {
+			return fmt.Errorf("the scanner did not return to scanning from %s: %w", info.Mode, err)
+		}
+	}
+
+	_, err = ReleaseLevels(ctx, client)
+	return err
 }
 
 // Select moves to the entry named want and opens it.
@@ -1015,6 +1101,32 @@ func quote(names []string) []string {
 	return out
 }
 
+// releaseLevel lets go of one system or department and waits for the scanner to
+// agree. The command is sent once, because a second would take the hold back.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to drive
+//   - t: the entry that is held
+//   - name: what it is called, for the messages
+//   - level: which part of the scanner's report to watch
+//
+// Returns:
+//   - error if the scanner refuses, or is still holding once the polls run out
+func releaseLevel(ctx context.Context, client *device.Scanner, t device.Target, name string,
+	level func(device.ScannerInfo) device.Named) error {
+
+	if err := client.Hold(ctx, t); err != nil {
+		return fmt.Errorf("releasing the hold on %q: %w", name, err)
+	}
+	if err := until(ctx, client, func(i device.ScannerInfo) bool {
+		return level(i).Held != heldOn
+	}); err != nil {
+		return fmt.Errorf("the scanner is still held on %q: %w", name, err)
+	}
+	return nil
+}
+
 // renderMenu writes the menu for a person.
 //
 // Parameters:
@@ -1051,6 +1163,31 @@ func renderMenu(app *appcontext.App, r Report) error {
 	app.Notef("\n> currently highlighted. This list comes from the scanner and can omit\n" +
 		"entries that are really on screen; \"radiocli screen\" shows what is.\n")
 	return nil
+}
+
+// until waits for the scanner to report what a command just asked it for. It goes
+// on describing where it was until it has redrawn.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to ask
+//   - done: reports whether a reading is the one being waited for
+//
+// Returns:
+//   - error if the context ends, or if the polls run out first
+func until(ctx context.Context, client *device.Scanner, done func(device.ScannerInfo) bool) error {
+	for poll := 0; poll < resumePolls; poll++ {
+		if info, err := client.ScannerInfo(ctx); err == nil && done(info) {
+			return nil
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(resumeGap):
+		}
+	}
+	return errors.New("run \"radiocli scan\", or press the scanner's own keys")
 }
 
 // wrapped reports whether a walk has come back to where it started, and how

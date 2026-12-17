@@ -23,11 +23,11 @@ func TestAvoid(t *testing.T) {
 	// Verify that the target's three fields carry the mode after them.
 	t.Run("Success", func(t *testing.T) {
 		c := &stubConn{}
-		if err := New(c).Avoid(context.Background(), Channel("12"), AvoidPermanent); err != nil {
+		if err := New(c).Avoid(context.Background(), ConventionalChannel("12"), AvoidPermanent); err != nil {
 			t.Fatalf("avoiding: %v", err)
 		}
-		if c.last() != "AVD,CHN,12,1" {
-			t.Errorf("sent %q, want AVD,CHN,12,1", c.last())
+		if c.last() != "AVD,CFREQ,12,,1" {
+			t.Errorf("sent %q, want AVD,CFREQ,12,,1", c.last())
 		}
 	})
 
@@ -41,17 +41,17 @@ func TestAvoid(t *testing.T) {
 	})
 }
 
-// TestChannel tests the Channel function with 100% coverage.
+// TestConventionalChannel tests the ConventionalChannel function with 100% coverage.
 //
 // Coverage: 100% (1 test case covering all branches)
 //
 // Test cases:
-//   - Success: the channel keyword carries the index and nothing else
-func TestChannel(t *testing.T) {
+//   - Success: the frequency keyword carries the index and nothing else
+func TestConventionalChannel(t *testing.T) {
 	// Verify that only the first index is filled in.
 	t.Run("Success", func(t *testing.T) {
-		if got := Channel("12"); got != (Target{Kind: "CHN", First: "12"}) {
-			t.Errorf("got %+v, want the channel keyword and index", got)
+		if got := ConventionalChannel("12"); got != (Target{Kind: "CFREQ", First: "12"}) {
+			t.Errorf("got %+v, want the frequency keyword and index", got)
 		}
 	})
 }
@@ -61,12 +61,12 @@ func TestChannel(t *testing.T) {
 // Coverage: 100% (1 test case covering all branches)
 //
 // Test cases:
-//   - Success: the department keyword carries the index and nothing else
+//   - Success: the department keyword carries its index and its system's
 func TestDepartment(t *testing.T) {
-	// Verify that only the first index is filled in.
+	// Verify that both indexes are filled in.
 	t.Run("Success", func(t *testing.T) {
-		if got := Department("12"); got != (Target{Kind: "DEPT", First: "12"}) {
-			t.Errorf("got %+v, want the department keyword and index", got)
+		if got := Department("12", "4"); got != (Target{Kind: "DEPT", First: "12", Second: "4"}) {
+			t.Errorf("got %+v, want the department keyword and both indexes", got)
 		}
 	})
 }
@@ -82,11 +82,11 @@ func TestHold(t *testing.T) {
 	// Verify that the target's three fields follow the command.
 	t.Run("Success", func(t *testing.T) {
 		c := &stubConn{}
-		if err := New(c).Hold(context.Background(), Department("7")); err != nil {
+		if err := New(c).Hold(context.Background(), Department("7", "2")); err != nil {
 			t.Fatalf("holding: %v", err)
 		}
-		if c.last() != "HLD,DEPT,7," {
-			t.Errorf("sent %q, want HLD,DEPT,7,", c.last())
+		if c.last() != "HLD,DEPT,7,2" {
+			t.Errorf("sent %q, want HLD,DEPT,7,2", c.last())
 		}
 	})
 
@@ -180,18 +180,18 @@ func TestNext(t *testing.T) {
 	// Verify that NXT is the command and the count follows the target.
 	t.Run("Success", func(t *testing.T) {
 		c := &stubConn{}
-		if err := New(c).Next(context.Background(), Channel("12"), 3); err != nil {
+		if err := New(c).Next(context.Background(), ConventionalChannel("12"), 3); err != nil {
 			t.Fatalf("stepping: %v", err)
 		}
-		if c.last() != "NXT,CHN,12,,3" {
-			t.Errorf("sent %q, want NXT,CHN,12,,3", c.last())
+		if c.last() != "NXT,CFREQ,12,,3" {
+			t.Errorf("sent %q, want NXT,CFREQ,12,,3", c.last())
 		}
 	})
 
 	// Verify that a count out of range is refused before anything is sent.
 	t.Run("OutOfRange", func(t *testing.T) {
 		c := &stubConn{}
-		if err := New(c).Next(context.Background(), Channel("12"), 9); err == nil {
+		if err := New(c).Next(context.Background(), ConventionalChannel("12"), 9); err == nil {
 			t.Fatal("a count of 9 was accepted")
 		}
 		if len(c.commands) != 0 {
@@ -310,6 +310,21 @@ func TestQuickSearchHold(t *testing.T) {
 	})
 }
 
+// TestSiteTarget tests the SiteTarget function with 100% coverage.
+//
+// Coverage: 100% (1 test case covering all branches)
+//
+// Test cases:
+//   - Success: the site keyword carries the index and nothing else
+func TestSiteTarget(t *testing.T) {
+	// Verify that only the first index is filled in.
+	t.Run("Success", func(t *testing.T) {
+		if got := SiteTarget("12"); got != (Target{Kind: "SITE", First: "12"}) {
+			t.Errorf("got %+v, want the site keyword and index", got)
+		}
+	})
+}
+
 // TestSystem tests the System function with 100% coverage.
 //
 // Coverage: 100% (1 test case covering all branches)
@@ -321,6 +336,21 @@ func TestSystem(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		if got := System("1"); got != (Target{Kind: "SYS", First: "1"}) {
 			t.Errorf("got %+v, want the system keyword and index", got)
+		}
+	})
+}
+
+// TestTalkgroupChannel tests the TalkgroupChannel function with 100% coverage.
+//
+// Coverage: 100% (1 test case covering all branches)
+//
+// Test cases:
+//   - Success: the talkgroup keyword carries the index and nothing else
+func TestTalkgroupChannel(t *testing.T) {
+	// Verify that only the first index is filled in.
+	t.Run("Success", func(t *testing.T) {
+		if got := TalkgroupChannel("12"); got != (Target{Kind: "TGID", First: "12"}) {
+			t.Errorf("got %+v, want the talkgroup keyword and index", got)
 		}
 	})
 }
@@ -338,17 +368,17 @@ func Test_step(t *testing.T) {
 	// Verify that all three parts go out in order.
 	t.Run("Success", func(t *testing.T) {
 		c := &stubConn{}
-		if err := New(c).step(context.Background(), "NXT", Department("3"), 8); err != nil {
+		if err := New(c).step(context.Background(), "NXT", Department("3", "2"), 8); err != nil {
 			t.Fatalf("stepping: %v", err)
 		}
-		if c.last() != "NXT,DEPT,3,,8" {
-			t.Errorf("sent %q, want NXT,DEPT,3,,8", c.last())
+		if c.last() != "NXT,DEPT,3,2,8" {
+			t.Errorf("sent %q, want NXT,DEPT,3,2,8", c.last())
 		}
 	})
 
 	// Verify that zero steps is refused, naming what is accepted.
 	t.Run("TooFew", func(t *testing.T) {
-		err := New(&stubConn{}).step(context.Background(), "NXT", Channel("1"), 0)
+		err := New(&stubConn{}).step(context.Background(), "NXT", ConventionalChannel("1"), 0)
 		if err == nil || !strings.Contains(err.Error(), "want 1 to 8") {
 			t.Fatalf("got %v, want the range named", err)
 		}
@@ -356,7 +386,7 @@ func Test_step(t *testing.T) {
 
 	// Verify that more than eight steps is refused as well.
 	t.Run("TooMany", func(t *testing.T) {
-		err := New(&stubConn{}).step(context.Background(), "PRV", Channel("1"), 9)
+		err := New(&stubConn{}).step(context.Background(), "PRV", ConventionalChannel("1"), 9)
 		if err == nil || !strings.Contains(err.Error(), "want 1 to 8") {
 			t.Fatalf("got %v, want the range named", err)
 		}
@@ -365,7 +395,7 @@ func Test_step(t *testing.T) {
 	// Verify that a refusal is reported.
 	t.Run("Error", func(t *testing.T) {
 		c := &stubConn{exec: func(string) (string, error) { return "", ErrRejected }}
-		err := New(c).step(context.Background(), "NXT", Channel("1"), 1)
+		err := New(c).step(context.Background(), "NXT", ConventionalChannel("1"), 1)
 		if !errors.Is(err, ErrRejected) {
 			t.Fatalf("got %v, want ErrRejected", err)
 		}
@@ -382,8 +412,8 @@ func Test_step(t *testing.T) {
 func Test_targetWire(t *testing.T) {
 	// Verify that the empty second field is still sent.
 	t.Run("OneIndex", func(t *testing.T) {
-		if got := Channel("12").wire(); got != "CHN,12," {
-			t.Errorf("got %q, want CHN,12,", got)
+		if got := ConventionalChannel("12").wire(); got != "CFREQ,12," {
+			t.Errorf("got %q, want CFREQ,12,", got)
 		}
 	})
 

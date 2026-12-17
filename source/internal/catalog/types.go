@@ -65,6 +65,11 @@ type Channel struct {
 	// Avoided reports whether the scanner is skipping this channel.
 	Avoided bool `json:"avoided"`
 
+	// Avoid is how it is being skipped, in the scanner's own words: "Off",
+	// "T-Avoid" until the scanner restarts, or "Avoid" until it is undone. Avoided
+	// is the same reading as a yes or no, and is what the listings report.
+	Avoid string `json:"-"`
+
 	// Partial marks an entry the scanner left out of its own list, which this
 	// tool found by walking the menus instead. Its name is what the screen
 	// showed and everything else about it is unknown rather than empty, so a
@@ -111,6 +116,11 @@ type Department struct {
 
 	// Avoided reports whether the scanner is skipping this department.
 	Avoided bool `json:"avoided"`
+
+	// Avoid is how it is being skipped, in the scanner's own words: "Off",
+	// "T-Avoid" until the scanner restarts, or "Avoid" until it is undone. Avoided
+	// is the same reading as a yes or no, and is what the listings report.
+	Avoid string `json:"-"`
 
 	// QuickKey is empty when nothing is assigned. Departments carry no number
 	// tag, unlike the levels above them.
@@ -197,6 +207,11 @@ type Site struct {
 	// Avoided reports whether the scanner is skipping this site.
 	Avoided bool `json:"avoided"`
 
+	// Avoid is how it is being skipped, in the scanner's own words: "Off",
+	// "T-Avoid" until the scanner restarts, or "Avoid" until it is undone. Avoided
+	// is the same reading as a yes or no, and is what the listings report.
+	Avoid string `json:"-"`
+
 	// QuickKey is empty when nothing is assigned.
 	QuickKey string `json:"quickKey,omitempty"`
 
@@ -244,6 +259,11 @@ type System struct {
 
 	// Avoided reports whether the scanner is skipping this system.
 	Avoided bool `json:"avoided"`
+
+	// Avoid is how it is being skipped, in the scanner's own words: "Off",
+	// "T-Avoid" until the scanner restarts, or "Avoid" until it is undone. Avoided
+	// is the same reading as a yes or no, and is what the listings report.
+	Avoid string `json:"-"`
 
 	// QuickKey and NumberTag are empty when nothing is assigned.
 	QuickKey  string `json:"quickKey,omitempty"`
