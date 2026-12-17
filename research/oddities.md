@@ -348,6 +348,28 @@ so two sessions alike in their first 22 characters are the same row twice.
 the first row that could be it, so a long name has to be opened by index, and the
 title of what opened checked before anything is deleted.
 
+### A quick key can strand what is under it
+
+*2026-12-16*
+
+The scanner remembers how the keys inside a list are switched, separately from
+whether they can be. Switch a system off, then take its list's key away, and the
+system stays off with nothing able to turn it on: `SQK` needs the list's key to
+address it. The same happens to a department when its system loses its key. Giving
+the parent a key again, any key, brings the switch back within reach.
+
+Taking away an entry's own key while it is off has the opposite result. It is
+scanned again.
+
+### A list that is not scanned looks empty
+
+*2026-12-16*
+
+`GLT,SYS` for a favorites list that is not being scanned answers with no systems,
+however many it holds. Nothing in the reply tells that apart from an empty list.
+`FQK` reports its key as `0`, the same as a key with nothing on it, and answers
+`OK` to a write that it then ignores.
+
 ### Deleting a discovery session leaves its runs
 
 *2026-12-15*

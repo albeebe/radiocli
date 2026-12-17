@@ -191,12 +191,17 @@ number keys jump to which of them.
 
 `id: 4293173060` &nbsp; `type: TypeSelect`
 
-Which quick key jumps to which list or system.
+Switches quick keys on and off. Keys are assigned elsewhere, in the menu of the
+list, system, department or site that gets one.
 
 | Entry | Leads to | Explored |
 | ----- | -------- | -------- |
 | Favorites Quick Key | a numbered slot list, `00` to `99` | yes |
 | System Quick Key | [Select Favorites List](#select-favorites-list) | yes |
+
+There is no row for department quick keys. `DQK` is the way to reach those from a
+computer, as `FQK` and `SQK` are for the other two. See
+[protocol.md](protocol.md#quick-keys).
 
 #### Favorites Quick Key
 
@@ -210,8 +215,7 @@ list assigned to it and whether that key is on. Empty slots read as dashes.
 `id: 4293173008` &nbsp; `type: TypeSelect`
 
 What `System Quick Key` opens. One row per favorites list, numbered the same
-way, and choosing one presumably opens that list's own system quick keys. Not
-descended into.
+way. Choosing one opens the same slot list for that list's systems.
 
 ### Set Nationwide Systems
 
@@ -308,9 +312,9 @@ All eleven entries are on both.
 | Entry | Leads to | Explored |
 | ----- | -------- | -------- |
 | Review/Edit System | [Select System](#select-system) | yes |
-| Set FL Quick Key | value list | no |
+| Set FL Quick Key | [101 rows](#set-quick-key): `.` for none, then `0` to `99` | yes |
 | Set FL Number Tag | number | no |
-| Set FL Startup Key | value list | no |
+| Set FL Startup Key | ten rows, `Key 0` to `Key 9`, each on or off | yes |
 | Use Location Control | value list | no |
 | Review Avoids | a list or a modal | no |
 | Stop All Avoiding | clears this list's avoids | no, acts |
@@ -319,8 +323,24 @@ All eleven entries are on both.
 | Delete | deletes the list | no, acts |
 | Information | a readout | no |
 
-`Delete` and `Information` are absent from the Quick Save list's copy of this
-menu.
+#### Set quick key
+
+The same list is behind `Set FL Quick Key` here, `Set System Quick Key` under a
+system's `Edit Sys Option`, `Set Department Quick Key` and `Set Site Quick Key`.
+`MSV,,<row>` chooses by position and commits, so key 5 is row 6. Row 0 takes the
+key away.
+
+Two lists cannot have one key: choosing a taken one shows `Quick Key In Use.`
+over `Select Another.` Systems in one list can, and so can departments in one
+system. Those ask `Quick Key Exists`, `Accept? (Y/N)`, where enter accepts and
+avoid backs out. A department and a site with the same number get no prompt.
+
+#### Set FL Startup Key
+
+Each row is a switch. `MSI` carries `Value="On"` or `Value="Off"` on each
+`MenuItem`, `MSV,,<row>` flips that row, and the menu stays open. Several can be
+on, and two lists can be on the same one. What they do when the scanner is
+switched on has not been tested.
 
 ### Select System
 
@@ -514,7 +534,7 @@ The searches, and the keys that start them.
 | Custom Search | starts a custom search | no, acts |
 | Edit Custom | [Select Custom](#select-custom) | yes |
 | Set Search Key | [Select Key No.](#select-key-no) | yes |
-| Search with Scan | starts search with scan | no, acts |
+| Search with Scan | settings only: `Set System Avoid`, and in each bank `Set Avoid` and `Set Hold Time` | yes |
 
 ### Select Custom
 
@@ -558,8 +578,9 @@ for it.
 `Select Service Types` on the top menu is a different thing despite the name. It
 filters which service types the database scans, not what a search covers.
 
-Only `Search Key 1` was opened. The other two are assumed identical and are not
-marked explored. Search Key 1 was found assigned to `Custom 1` on this radio.
+All three keys open the same fourteen rows. `MSI` carries the current assignment
+as `Value`, and `MSV,,<row>` chooses a row by position, counting from 0. Two keys
+can be set to the same thing.
 
 ---
 
@@ -572,7 +593,7 @@ Watching for a transmitter close by.
 | Entry | Leads to | Explored |
 | ----- | -------- | -------- |
 | Close Call Only | starts a Close Call watch | no, acts |
-| Hits with Scan | switches the hits system into the scan | no, acts |
+| Hits with Scan | settings only: `Set Avoid` and `Set Hold Time` | yes |
 | Set CC Mode | value list: `Off`, `CC DND`, `CC Priority` &nbsp; `id: 4293097592` | yes |
 | Set CC Alert | [Set CC Alert](#set-cc-alert) | yes |
 | Set CC Bands | toggle list of seven bands | yes |
@@ -1079,8 +1100,7 @@ remains unopened is deliberate:
 - The per-system half of the memory tree under a favorites list, which is
   described by shape above because it differs from radio to radio.
 - A handful of leaves marked `assumed identical`, where one of a set was opened
-  and the rest were taken on trust: waterfall color levels 2 to 5, search keys 2
-  and 3.
+  and the rest were taken on trust: waterfall color levels 2 to 5.
 
 ## Things worth knowing, found while walking
 

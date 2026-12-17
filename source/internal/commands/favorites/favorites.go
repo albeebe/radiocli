@@ -11,7 +11,9 @@ package favorites
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -41,7 +43,9 @@ func New(app *appcontext.App) *cobra.Command {
 		Long: "Favorites lists the scanner's favorites lists and says which of them are being\n" +
 			"scanned.\n\n" +
 			"A favorites list holds systems, which hold departments, which hold channels.\n" +
-			"Run \"radiocli systems\" with a list's name or index to see what is inside one.",
+			"Run \"radiocli systems\" with a list's name or index to see what is inside one.\n\n" +
+			"A list whose quick key is switched off is marked, because the scanner skips it\n" +
+			"even while it is set to be scanned. Run \"radiocli quick-keys\" to switch it.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return run(cmd.Context(), app)
@@ -297,7 +301,7 @@ func chosen(names []string, lists []catalog.FavoritesList) ([]catalog.FavoritesL
 //
 // Returns:
 //   - error if writing the table fails
-func renderLists(app *appcontext.App, lists []catalog.FavoritesList) error {
+func renderLists(app *appcontext.App, lists []listing) error {
 	if len(lists) == 0 {
 		app.Notef("The scanner reports no favorites lists.\n")
 		return nil
@@ -307,7 +311,7 @@ func renderLists(app *appcontext.App, lists []catalog.FavoritesList) error {
 	w := tabwriter.NewWriter(app.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "\tNAME\tSCANNED\tQUICK KEY\tNUMBER TAG")
 
-	anyBuiltIn := false
+	anyBuiltIn, anyOff := false, false
 	filled := 0
 	for _, l := range lists {
 		marker := " "
@@ -322,8 +326,12 @@ func renderLists(app *appcontext.App, lists []catalog.FavoritesList) error {
 			continue
 		}
 
+		key := render.Dash(l.QuickKey)
+		if l.QuickKeyOff {
+			key, anyOff = key+" (off)", true
+		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
-			marker, l.Name, render.YesNo(l.Monitored), render.Dash(l.QuickKey), render.Dash(l.NumberTag))
+			marker, l.Name, render.YesNo(l.Monitored), key, render.Dash(l.NumberTag))
 	}
 
 	if err := w.Flush(); err != nil {
@@ -332,10 +340,58 @@ func renderLists(app *appcontext.App, lists []catalog.FavoritesList) error {
 
 	render.Filled(app, "favorites lists", filled)
 
+	if anyOff {
+		app.Notef("\n(off) its quick key is switched off, so the scanner skips it: " +
+			"run \"radiocli quick-keys on\" with the key to scan it again\n")
+	}
 	if anyBuiltIn {
 		app.Notef("\n+ built into the scanner, not a list you created\n")
 	}
 	return nil
+}
+
+// report writes the lists in whichever format was asked for, marking the ones
+// whose quick key is switched off.
+//
+// The scanner goes on reporting such a list as monitored, which read on its own
+// says it is being scanned when it is being skipped. The key is only read when a
+// monitored list has one. The scanner refuses that in a menu, where it still lists
+// its favorites, so a refusal leaves the mark off rather than losing the listing.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - app: the application context, for configuration and output
+//   - client: the scanner to read the quick keys from
+//   - lists: the favorites lists to write
+//
+// Returns:
+//   - error if the quick keys cannot be read for any reason but a refusal, or if
+//     writing the report fails
+func report(ctx context.Context, app *appcontext.App, client *device.Scanner, lists []catalog.FavoritesList) error {
+	var states []device.QuickKeyState
+	out := make([]listing, 0, len(lists))
+	for _, l := range lists {
+		row := listing{FavoritesList: l}
+		key, err := strconv.Atoi(l.QuickKey)
+		if err == nil && l.Monitored {
+			if states == nil {
+				states, err = client.FavoriteQuickKeys(ctx)
+				if errors.Is(err, device.ErrRejected) {
+					states, err = make([]device.QuickKeyState, device.QuickKeyCount), nil
+				}
+				if err != nil {
+					return fmt.Errorf("reading the quick keys: %w", err)
+				}
+			}
+			row.QuickKeyOff = key >= 0 && key < len(states) && states[key] == device.QuickKeyDisabled
+		}
+		out = append(out, row)
+	}
+
+	if app.Config.Output == appcontext.OutputJSON {
+		return render.JSON(app.Stdout, out)
+	}
+	return renderLists(app, out)
 }
 
 // rowIs reports whether a row of the monitor list is the named list.
@@ -396,11 +452,7 @@ func run(ctx context.Context, app *appcontext.App) error {
 		return err
 	}
 
-	if app.Config.Output == appcontext.OutputJSON {
-		return render.JSON(app.Stdout, lists)
-	}
-
-	return renderLists(app, lists)
+	return report(ctx, app, client, lists)
 }
 
 // runDelete removes a favorites list and confirms it is gone.
@@ -687,10 +739,7 @@ func runScan(ctx context.Context, app *appcontext.App, names []string, all, none
 		return err
 	}
 
-	if app.Config.Output == appcontext.OutputJSON {
-		return render.JSON(app.Stdout, after)
-	}
-	return renderLists(app, after)
+	return report(ctx, app, client, after)
 }
 
 // stepAndCommit moves to an entry and presses it, allowing for the scanner

@@ -155,6 +155,22 @@ that one. `scan` releases either.
 `--permanent` skips something until you undo it. Nothing on the scanner's screen
 says so, and `radiocli avoid` is where to look when a channel has gone quiet.
 
+## Switching parts of the memory on and off
+
+```
+radiocli quick-keys                               # every key, and what it controls
+radiocli quick-keys set system "PUBLIC SAFETY" 1  # give a system a key   (writes)
+radiocli quick-keys off 5.1                       # stop scanning it      (writes)
+radiocli quick-keys on 5.1                        # scan it again         (writes)
+radiocli quick-keys only 5.1                      # this, and nothing else with a key  (writes)
+radiocli quick-keys save night                    # remember how they are switched
+radiocli quick-keys load night                    # put them back that way  (writes)
+```
+
+`5.1` is the system on key 1 in the favorites list on key 5. `5.1.2` is a
+department or site inside that system. Each level needs a key before the ones
+under it can be switched.
+
 ## Hearing it, and keeping what it hears
 
 The USB cable carries commands, not sound. To hear the scanner on the computer,

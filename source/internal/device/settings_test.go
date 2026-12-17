@@ -12,6 +12,16 @@ import (
 	"time"
 )
 
+// hundred builds a quick key reply that is all absent but for the states given,
+// which is the shape all three of the commands answer in.
+func hundred(states map[int]QuickKeyState) string {
+	all := make([]QuickKeyState, QuickKeyCount)
+	for key, state := range states {
+		all[key] = state
+	}
+	return formatQuickKeys(all)
+}
+
 // TestClock tests the Clock method with 100% coverage.
 //
 // Coverage: 100% (4 test cases covering all branches)
@@ -71,12 +81,14 @@ func TestClock(t *testing.T) {
 // Coverage: 100% (2 test cases covering all branches)
 //
 // Test cases:
-//   - Success: the echoed keys are skipped and the states read
+//   - Success: all hundred states are read, in key order
 //   - Error: a failed exchange is reported
 func TestDepartmentQuickKeys(t *testing.T) {
-	// Verify that the two echoed key numbers are not taken for states.
+	// Verify that the states are numbered from the first field.
 	t.Run("Success", func(t *testing.T) {
-		c := &stubConn{exec: func(string) (string, error) { return "1,2,0,1,2", nil }}
+		c := &stubConn{exec: func(string) (string, error) {
+			return hundred(map[int]QuickKeyState{1: QuickKeyDisabled, 2: QuickKeyEnabled}), nil
+		}}
 		got, err := New(c).DepartmentQuickKeys(context.Background(), 1, 2)
 		if err != nil {
 			t.Fatalf("reading the quick keys: %v", err)
@@ -85,8 +97,8 @@ func TestDepartmentQuickKeys(t *testing.T) {
 			t.Errorf("sent %q, want DQK,1,2", c.last())
 		}
 		want := []QuickKeyState{QuickKeyAbsent, QuickKeyDisabled, QuickKeyEnabled}
-		if len(got) != len(want) {
-			t.Fatalf("got %d states, want %d", len(got), len(want))
+		if len(got) != QuickKeyCount {
+			t.Fatalf("got %d states, want %d", len(got), QuickKeyCount)
 		}
 		for i := range want {
 			if got[i] != want[i] {
@@ -108,12 +120,12 @@ func TestDepartmentQuickKeys(t *testing.T) {
 // Coverage: 100% (2 test cases covering all branches)
 //
 // Test cases:
-//   - Success: every state is read, since this reply echoes no keys first
+//   - Success: all hundred states are read, in key order
 //   - Error: a failed exchange is reported
 func TestFavoriteQuickKeys(t *testing.T) {
-	// Verify that nothing is skipped, because nothing is echoed.
+	// Verify that the states are numbered from the first field.
 	t.Run("Success", func(t *testing.T) {
-		c := &stubConn{exec: func(string) (string, error) { return "2,0,1", nil }}
+		c := &stubConn{exec: func(string) (string, error) { return hundred(map[int]QuickKeyState{0: QuickKeyEnabled}), nil }}
 		got, err := New(c).FavoriteQuickKeys(context.Background())
 		if err != nil {
 			t.Fatalf("reading the quick keys: %v", err)
@@ -121,8 +133,8 @@ func TestFavoriteQuickKeys(t *testing.T) {
 		if c.last() != "FQK" {
 			t.Errorf("sent %q, want FQK", c.last())
 		}
-		if len(got) != 3 || got[0] != QuickKeyEnabled {
-			t.Errorf("got %v, want all three states", got)
+		if len(got) != QuickKeyCount || got[0] != QuickKeyEnabled {
+			t.Errorf("got %v, want a hundred states with the first on", got)
 		}
 	})
 
@@ -511,12 +523,14 @@ func TestSetSystemQuickKeys(t *testing.T) {
 // Coverage: 100% (2 test cases covering all branches)
 //
 // Test cases:
-//   - Success: the echoed keys are skipped and the states read
+//   - Success: all hundred states are read, in key order
 //   - Error: a failed exchange is reported
 func TestSystemQuickKeys(t *testing.T) {
-	// Verify that the echoed keys are not taken for states.
+	// Verify that the states are numbered from the first field.
 	t.Run("Success", func(t *testing.T) {
-		c := &stubConn{exec: func(string) (string, error) { return "3,0,1,2", nil }}
+		c := &stubConn{exec: func(string) (string, error) {
+			return hundred(map[int]QuickKeyState{3: QuickKeyDisabled, 99: QuickKeyEnabled}), nil
+		}}
 		got, err := New(c).SystemQuickKeys(context.Background(), 3)
 		if err != nil {
 			t.Fatalf("reading the quick keys: %v", err)
@@ -524,8 +538,8 @@ func TestSystemQuickKeys(t *testing.T) {
 		if c.last() != "SQK,3" {
 			t.Errorf("sent %q, want SQK,3", c.last())
 		}
-		if len(got) != 2 || got[0] != QuickKeyDisabled || got[1] != QuickKeyEnabled {
-			t.Errorf("got %v, want the two states after the echo", got)
+		if len(got) != QuickKeyCount || got[3] != QuickKeyDisabled || got[99] != QuickKeyEnabled {
+			t.Errorf("got %v, want keys 3 and 99", got)
 		}
 	})
 
@@ -566,32 +580,35 @@ func Test_formatQuickKeys(t *testing.T) {
 // Coverage: 100% (3 test cases covering all branches)
 //
 // Test cases:
-//   - Success: the echoed fields are skipped and the rest read as states
-//   - TooShort: a reply holding nothing but the echo is reported
+//   - Success: a hundred states are read, indexed by key number
+//   - WrongCount: a reply that is not one state per key is refused
 //   - BadState: a state that is not a number is reported
 func Test_parseQuickKeys(t *testing.T) {
-	// Verify that the skipped fields are not read as states.
+	// Verify that the states are read in key order.
 	t.Run("Success", func(t *testing.T) {
-		got, err := parseQuickKeys("SQK", "3, 1 ,2", 1)
+		got, err := parseQuickKeys("SQK", hundred(map[int]QuickKeyState{0: QuickKeyDisabled, 57: QuickKeyEnabled}))
 		if err != nil {
 			t.Fatalf("parsing: %v", err)
 		}
-		if len(got) != 2 || got[0] != QuickKeyDisabled || got[1] != QuickKeyEnabled {
-			t.Errorf("got %v, want the two states", got)
+		if got[0] != QuickKeyDisabled || got[57] != QuickKeyEnabled || got[1] != QuickKeyAbsent {
+			t.Errorf("got %v, want keys 0 and 57", got)
 		}
 	})
 
-	// Verify that a reply with no states at all is reported.
-	t.Run("TooShort", func(t *testing.T) {
-		_, err := parseQuickKeys("DQK", "1,2", 2)
-		if err == nil || !strings.Contains(err.Error(), "quick key states, want at least 3") {
-			t.Fatalf("got %v, want the counts reported", err)
+	// Verify that extra or missing fields are refused, since either would
+	// number the keys wrongly.
+	t.Run("WrongCount", func(t *testing.T) {
+		for _, reply := range []string{"1,2", "57," + hundred(nil)} {
+			_, err := parseQuickKeys("DQK", reply)
+			if err == nil || !strings.Contains(err.Error(), "quick key states, want 100") {
+				t.Fatalf("got %v, want the counts reported", err)
+			}
 		}
 	})
 
 	// Verify that a state that is not a number is reported.
 	t.Run("BadState", func(t *testing.T) {
-		_, err := parseQuickKeys("FQK", "0,on,2", 0)
+		_, err := parseQuickKeys("FQK", strings.Replace(hundred(nil), "0", "on", 1))
 		if err == nil || !strings.Contains(err.Error(), "invalid quick key state") {
 			t.Fatalf("got %v, want the field named", err)
 		}

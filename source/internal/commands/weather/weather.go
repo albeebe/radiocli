@@ -25,10 +25,10 @@
 // measures every one of the seven itself, and parks it on the best of them.
 // Measuring costs a few seconds and is the whole value of the command.
 //
-// Getting back out is the other half. A scanner left on the weather channels
-// is not in a menu and is not holding a channel in the sense "scan" means, so
-// "radiocli scan" reports it is already out of the menus and leaves it there.
-// "radiocli weather stop" is the way back.
+// Getting back out is the other half. Commands that walk a menu tidy up by
+// releasing a hold, and they leave a scanner on the weather channels alone so
+// that the broadcast goes on playing. "radiocli weather stop" and
+// "radiocli scan" are the two that take it off them.
 package weather
 
 import (
@@ -71,9 +71,7 @@ func New(app *appcontext.App) *cobra.Command {
 			"It is done through the scanner's menus, so it stops the scan on the way. It does\n" +
 			"not return the scanner to scanning afterwards, because being on the weather\n" +
 			"channels is the whole point of it.\n\n" +
-			"Run \"radiocli weather stop\" to come back. \"radiocli scan\" will not: the\n" +
-			"scanner is not in a menu and is not holding in the way that command means, so\n" +
-			"it finds nothing to do.",
+			"Run \"radiocli weather stop\" or \"radiocli scan\" to come back.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runStart(cmd.Context(), app)
@@ -98,10 +96,7 @@ func newStop(app *appcontext.App) *cobra.Command {
 		Short: "Leave the weather channels and go back to scanning",
 		Long: "Stop takes the scanner off the weather channels and returns it to scanning\n" +
 			"whatever it was scanning before.\n\n" +
-			"It is the way back from \"radiocli weather\". A scanner on the weather channels\n" +
-			"is not in a menu, and is not holding a channel in the sense \"radiocli scan\"\n" +
-			"means, so that command reports it is already out of the menus and leaves it\n" +
-			"where it is.\n\n" +
+			"It is the way back from \"radiocli weather\". \"radiocli scan\" does the same.\n\n" +
 			"Running it on a scanner that is not on the weather channels does nothing at\n" +
 			"all. It opens no menus.",
 		Args: cobra.NoArgs,

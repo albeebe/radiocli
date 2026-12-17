@@ -670,9 +670,9 @@ func Test_renderLists(t *testing.T) {
 	// Verify the table names every list and marks the built-in scan sources
 	t.Run("Table", func(t *testing.T) {
 		app, out, notes := quiet()
-		lists := []catalog.FavoritesList{
-			{Name: "TEST LIST", Index: "0", Monitored: true, QuickKey: "1"},
-			{Name: "Full Database", Index: "4294967295", BuiltIn: true},
+		lists := []listing{
+			{FavoritesList: catalog.FavoritesList{Name: "TEST LIST", Index: "0", Monitored: true, QuickKey: "1"}},
+			{FavoritesList: catalog.FavoritesList{Name: "Full Database", Index: "4294967295", BuiltIn: true}},
 		}
 
 		if err := renderLists(app, lists); err != nil {
@@ -708,12 +708,97 @@ func Test_renderLists(t *testing.T) {
 		app, _, _ := quiet()
 		app.Stdout = failWriter{}
 
-		err := renderLists(app, []catalog.FavoritesList{{Name: "TEST LIST", Index: "0"}})
+		err := renderLists(app, []listing{{FavoritesList: catalog.FavoritesList{Name: "TEST LIST", Index: "0"}}})
 		if err == nil {
 			t.Fatal("renderLists reported nothing, wanted the failed write")
 		}
 		if !strings.Contains(err.Error(), "writing the favorites list") {
 			t.Errorf("renderLists reported %q, wanted it to name writing the list", err)
+		}
+	})
+}
+
+// Test_report covers marking the lists whose quick key is switched off.
+//
+// Coverage: 100% (4 test cases covering every branch)
+//
+// Test cases:
+//   - Off: a monitored list on a key that is off is marked in both formats
+//   - NotAsked: the keys are not read when no monitored list has one
+//   - Refused: a scanner that will not give its keys still gets its lists reported
+//   - KeysFail: any other failure to read the keys is reported
+func Test_report(t *testing.T) {
+	lists := []catalog.FavoritesList{
+		{Name: "GREENDALE", Index: "0", Monitored: true, QuickKey: "5"},
+		{Name: "GREEN BANK", Index: "1", Monitored: true, QuickKey: "6"},
+		{Name: "DURBIN", Index: "2", QuickKey: "7"},
+	}
+	// The states of a hundred keys, with 5 off and 6 on.
+	states := strings.Repeat("0,", 5) + "1,2" + strings.Repeat(",0", 93)
+	answering := func(reply string, err error) (*device.Scanner, *int) {
+		asked := 0
+		return device.New(fakeConn{reply: func(string) (string, error) {
+			asked++
+			return reply, err
+		}}), &asked
+	}
+
+	// Verify that only the list that is being skipped is marked
+	t.Run("Off", func(t *testing.T) {
+		app, out, notes := quiet()
+		client, _ := answering(states, nil)
+		if err := report(context.Background(), app, client, lists); err != nil {
+			t.Fatalf("report: %v", err)
+		}
+		if got := out.String(); !strings.Contains(got, "5 (off)") || strings.Count(got, "(off)") != 1 {
+			t.Errorf("report wrote %q, wanted key 5 alone marked off", got)
+		}
+		if !strings.Contains(notes.String(), "quick key is switched off") {
+			t.Errorf("the note is %q, wanted it to explain the mark", notes)
+		}
+
+		app, out, _ = quiet()
+		app.Config.Output = appcontext.OutputJSON
+		if err := report(context.Background(), app, client, lists); err != nil {
+			t.Fatalf("report: %v", err)
+		}
+		var got []listing
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshalling %q: %v", out, err)
+		}
+		if !got[0].QuickKeyOff || got[1].QuickKeyOff || got[2].QuickKeyOff || got[0].Name != "GREENDALE" {
+			t.Errorf("report wrote %+v, wanted the first list alone marked off", got)
+		}
+	})
+
+	// Verify that a scanner with no use for quick keys is not asked about them
+	t.Run("NotAsked", func(t *testing.T) {
+		app, _, _ := quiet()
+		client, asked := answering(states, nil)
+		if err := report(context.Background(), app, client, lists[2:]); err != nil || *asked != 0 {
+			t.Errorf("error = %v after %d requests, wanted the lists reported with none", err, *asked)
+		}
+	})
+
+	// Verify that the listing survives a scanner sitting in a menu
+	t.Run("Refused", func(t *testing.T) {
+		app, out, _ := quiet()
+		client, asked := answering("", device.ErrRejected)
+		if err := report(context.Background(), app, client, lists); err != nil {
+			t.Fatalf("report: %v", err)
+		}
+		if !strings.Contains(out.String(), "GREENDALE") || strings.Contains(out.String(), "(off)") || *asked != 1 {
+			t.Errorf("report wrote %q after %d requests, wanted the lists unmarked after one", out, *asked)
+		}
+	})
+
+	// Verify that a connection that failed is not mistaken for a refusal
+	t.Run("KeysFail", func(t *testing.T) {
+		app, _, _ := quiet()
+		client, _ := answering("", errors.New("the port is gone"))
+		err := report(context.Background(), app, client, lists)
+		if err == nil || !strings.Contains(err.Error(), "reading the quick keys") {
+			t.Errorf("report reported %v, wanted the failed read", err)
 		}
 	})
 }
@@ -1925,7 +2010,7 @@ func Test_renderListsPartial(t *testing.T) {
 		out, notes := &bytes.Buffer{}, &bytes.Buffer{}
 		app.Stdout, app.Stderr = out, notes
 
-		if err := renderLists(app, []catalog.FavoritesList{{Name: "WORK", Partial: true}}); err != nil {
+		if err := renderLists(app, []listing{{FavoritesList: catalog.FavoritesList{Name: "WORK", Partial: true}}}); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
 		if !strings.Contains(out.String(), render.Unread) {
