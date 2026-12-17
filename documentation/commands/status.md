@@ -1,17 +1,17 @@
 # status
 
-Connects to the scanner you name and reports what it is. Run it to confirm the
+Connects to the scanner and reports what it is. Run it to confirm the
 scanner is plugged in and answering before you rely on it.
 
 ## Overview
 
-`status` opens the scanner named with `--device`, asks it for its firmware
-version, how it is drawing its screen, and what it is doing, and prints those
-along with the model and the port. It is the quickest way to tell the
-difference between a scanner that is attached and working, one that is
-attached but not answering, and one that was never named, because each of
-those produces a different message. The command reads only: it changes nothing
-on the scanner and writes nothing to the config file.
+`status` opens the scanner, which is the only one attached unless `--device`
+names another, asks it for its firmware version, how it is drawing its screen,
+and what it is doing, and prints those along with the model and the port. It is
+the quickest way to tell the difference between a scanner that is attached and
+working, one that is attached but not answering, and one that is not attached,
+because each of those produces a different message. The command reads only: it
+changes nothing on the scanner and writes nothing to the config file.
 
 ## Usage
 
@@ -31,13 +31,13 @@ radiocli status [flags]
 ### Global flags that change this command
 
 - `--device` names the scanner to report on. Get the value from the `port`
-  column of [`devices`](devices.md). Without it the command fails with
-  `no scanner named`.
+  column of [`devices`](devices.md). Only needed when more than one scanner is
+  attached.
 - `--output` selects whether the report is printed as lines or as JSON.
 
 ## Examples
 
-Reporting the selected scanner:
+Reporting the only scanner attached:
 
 ```
 $ radiocli status
@@ -62,8 +62,7 @@ $ radiocli status -o json
 }
 ```
 
-Reporting a scanner other than the selected one, without changing the
-selection:
+Reporting one scanner when more than one is attached:
 
 ```
 $ radiocli --device /dev/cu.usbmodem00000000000011 status
@@ -87,11 +86,14 @@ mode:     Scan Hold
 The scanner is holding rather than scanning. Run "radiocli scan" to release it.
 ```
 
-Running without naming a scanner:
+Running without naming a scanner when two are attached:
 
 ```
 $ radiocli status
-error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached
+error: no scanner named, and more than one is attached: name one with --device
+
+  SDS150 (serial 0000000000001) at /dev/cu.usbmodem00000000000011
+  SDS150 (serial 0000000000002) at /dev/cu.usbmodem00000000000021
 ```
 
 ## Output
@@ -135,7 +137,7 @@ command can produce are listed in [global flags](../global_flags.md).
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: opening <port>: no such file or directory (run "radiocli devices" to see what is attached)` | The named port does not exist. Unplugging and replugging a scanner can change its port. | Run [`devices`](devices.md) to find the current port, and pass that. |
 | `error: identifying scanner on <port>: sending "MDL": no response from scanner: context deadline exceeded (run "radiocli devices" to see what is attached)` | The port opened, but nothing answered as a scanner within three seconds. This is what a non-scanner serial port produces. | Check the port with [`devices`](devices.md), and close any other program holding it. |
 | `error: reading the firmware version: <detail>` | The scanner identified itself but did not answer the firmware request. | Check the cable, and confirm the scanner is not busy in a menu that stops it answering. |

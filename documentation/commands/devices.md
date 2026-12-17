@@ -13,9 +13,9 @@ and it does not alter any setting on the scanner. Finding nothing attached is a
 complete answer rather than a failure, so the command still succeeds and prints
 advice on what to check.
 
-This is the command that answers "what do I pass to `--device`". The tool
-remembers no scanner, so every command that talks to one is told which one, and
-the `PORT` column is where that value comes from.
+With one scanner attached, every other command uses it and there is nothing to
+pass. With more than one, this is the command that answers "what do I pass to
+`--device`": the `PORT` column is where that value comes from.
 
 This command is also available as `list`. The two names behave identically.
 

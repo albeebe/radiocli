@@ -15,7 +15,8 @@ database is switched on. The bare command lists individual channels, which is
 exact for a favorites list and only a sample for the full database.
 
 Both may stop the scanner scanning while they run, and return it afterwards.
-They need a scanner, so name one with `--device`.
+They need a scanner, which is the only one attached unless `--device` names
+another.
 
 ## Usage
 
@@ -233,7 +234,7 @@ command can produce are listed in [global flags](../global_flags.md).
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: limit <n> is not a number of channels: want 1 or more` | `--limit` was zero or negative. | Pass a positive number. |
 | `error: the scanner would not hold on a channel after 6 presses` | The scanner never settled on a channel to hold. | Check something is switched on with [`favorites`](favorites.md). A scan with nothing in it has nothing to hold. |
 | `error: selecting the system level: <detail>` | `systems` could not select the system level. | Run [`scan`](scan.md) and try again. |

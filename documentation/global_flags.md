@@ -6,7 +6,7 @@ only the flags belonging to that command, and links here for these.
 | Flag | Required | Default | Description |
 | ---- | -------- | ------- | ----------- |
 | `--config` | No | none | Path to the config file to read. |
-| `--device` | No | none | Serial port of the scanner to use. |
+| `--device` | No | the only one attached | Serial port of the scanner to use. |
 | `-o`, `--output` | No | `text` | Output format. Accepts exactly `text` or `json`. |
 | `--pace` | No | `turbo` | How quickly keys are sent to the scanner. Accepts exactly `slow`, `medium`, `fast` or `turbo`. |
 | `--wait` | No | `0` | How long to wait for another `radiocli` to finish with the scanner. |
@@ -98,11 +98,11 @@ line is never made permanent. [`config set`](commands/config.md) and
 [`config macro`](commands/config_macro.md) changes `macros`.
 
 The scanner is deliberately not in this file. Which radio a command talks to is
-a property of that command rather than of the machine, so it is named every
-time with `--device` and never written down. A remembered scanner is a command
-aimed at whatever was chosen once, which on a machine that has had more than
-one attached is a command aimed at the wrong radio with nothing on screen to
-say so.
+a property of that command rather than of the machine, so it is worked out
+every time, from `--device` or from what is attached, and never written down. A
+remembered scanner is a command aimed at whatever was chosen once, which on a
+machine that has had more than one attached is a command aimed at the wrong
+radio with nothing on screen to say so.
 
 Nothing else reads or writes `macros`, and no command in this tool runs a macro.
 They are stored for a front end to offer, which sends each step exactly as if it
@@ -127,16 +127,25 @@ The serial port of the scanner to talk to, such as
 `/dev/cu.usbmodem00000000000011`. Get the value from the `port` column of
 [`devices`](commands/devices.md).
 
-Required by every command that talks to the scanner. Nothing is remembered
-between runs, so leaving it off fails with `no scanner named` rather than
-falling back to a previous choice.
+You need it only when more than one scanner is attached. Leave it off and a
+command that talks to the scanner uses the only one there is. With two or more
+it fails with `no scanner named` and lists them, rather than choosing for you.
+A port another `radiocli` is using counts as a scanner here, so the answer does
+not change depending on which of two happens to be busy.
+
+Leaving it off costs no noticeable time. The scanner is recognised by the USB
+ID Uniden gives it, which is read without opening any port, so nothing else
+plugged in is touched. Only when there is no single port with that ID does the
+command ask every USB serial port what it is, the same check
+[`devices`](commands/devices.md) makes, which can take up to a second for each
+port that does not answer.
 
 ```
 radiocli --device /dev/cu.usbmodem00000000000011 status
 ```
 
-The port is never written to the config file. It applies to that one command,
-and the next command has to name it again.
+The port is never written to the config file. It applies to that one command
+and nothing is remembered for the next.
 
 ## `-o`, `--output`
 
@@ -343,6 +352,8 @@ Interrupting a command with Ctrl-C exits with status `1` and prints nothing.
 | `error: invalid pace "<value>": want slow, medium, fast or turbo` | `--pace`, or the `pace` key in the config file, holds an unsupported value. | Use one of the four names. |
 | `error: invalid wait <value>: want a duration of zero or more` | `--wait` was given a negative duration. | Pass zero or a positive duration, such as `30s`. |
 | `error: <port> is in use by another radiocli: <detail>` | Another command is using the scanner and had not finished. | Wait for the command named in the message, or pass `--wait` to queue behind it. |
+| `error: no scanner found` followed by what to check | `--device` was not given and no scanner is attached. | Work through the list printed with the error. |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: every scanner found is in use by another radiocli: <ports>` | Discovery found only ports another command was holding. | Wait for it to finish and run the command again. |
 | `error: reading <path>: open <path>: no such file or directory` | The file named by `--config` does not exist. | Correct the path, or omit `--config` to use the default location. |
 | `error: parsing <path>: <detail>` | The config file is not valid JSON. | Fix the file, or delete it to start from the defaults. |

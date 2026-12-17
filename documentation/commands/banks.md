@@ -14,8 +14,8 @@ channels, where building a favorites list would mean entering every frequency
 by hand. The bare command reads only: it changes nothing on the scanner and
 writes nothing to the config file. `set` changes a bank, `scan` chooses which
 banks the scanner sweeps and starts it sweeping them, and `goto` leaves the
-scanner on one bank's menu to be worked by hand. It needs a scanner, so name
-one with `--device`.
+scanner on one bank's menu to be worked by hand. It needs a scanner, which is
+the only one attached unless `--device` names another.
 
 ## Usage
 
@@ -60,9 +60,8 @@ radiocli banks --full --device /dev/cu.usbmodem00000000000011
 
 ### Global flags that change this command
 
-- `--device` names the scanner to read. Get the value from the `port` column
-  of [`devices`](devices.md). Without it the command fails with
-  `no scanner named`.
+- `--device` names the scanner to read. Get the value from the `port` column of
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--output` selects whether the banks are printed as a table or as JSON.
 - `--pace` sets the gap between key presses. It has no effect on the bare
   command unless the scanner's list stops short, and it matters to `--full`,
@@ -445,7 +444,7 @@ command can produce are listed in [global flags](../global_flags.md).
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: no bank called "10": the banks are 0 to 9` | The bank number is outside the ten the scanner has, or is not a number. | Use a number from `0` to `9`. |
 | `error: nothing to change: name at least one setting, such as --range or --name` | `set` was run with a bank and no settings. | Name a setting. Run `radiocli banks set --help` to see them. |
 | `error: a range is written as <lower>-<upper> in MHz, such as 26.965-27.405, not "26.965"` | `--range` was given one frequency rather than two. | Write both limits, separated by a hyphen. |

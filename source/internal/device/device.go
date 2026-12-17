@@ -26,6 +26,48 @@ import (
 	"go.bug.st/serial"
 )
 
+// Attached returns the scanners a command could mean when it was not told
+// which one to use.
+//
+// A single port carrying Uniden's USB vendor ID is the answer, and is returned
+// without being opened. That matters because this runs in front of ordinary
+// commands: reading the listing takes under a millisecond, where asking a port
+// what it is takes longer than most commands do, and sends a question to
+// whatever else is plugged in. Opening the scanner checks that it answers as
+// one, so nothing is lost by not asking here.
+//
+// Anything else falls back to Discover. With no such port the scanner may be
+// on an adapter with an ID of its own, and with several only asking can tell
+// which of them are scanners.
+//
+// Parameters:
+//   - ctx: context for cancellation while ports are being asked
+//   - log: logger that records which ports were skipped and why
+//
+// Returns:
+//   - found: the scanners attached; one recognised by its ID has no Model,
+//     since it was not asked
+//   - busy: the ports another invocation of the tool was holding, which is
+//     only known when the ports had to be asked
+//   - err: error if the serial ports cannot be listed, or if ctx ended while
+//     they were being asked
+func Attached(ctx context.Context, log *slog.Logger) (found []Info, busy []string, err error) {
+	ports, err := listPorts()
+	if err != nil {
+		return nil, nil, fmt.Errorf("listing serial ports: %w", err)
+	}
+
+	for _, p := range ports {
+		if p.IsUSB && p.VID == unidenVendorID {
+			found = append(found, Info{Port: p.Name, Serial: p.SerialNumber})
+		}
+	}
+	if len(found) == 1 {
+		return found, nil, nil
+	}
+	return Discover(ctx, log)
+}
+
 // BusyError reports that discovery found nothing except ports another
 // invocation was holding, and names them.
 //

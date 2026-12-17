@@ -22,7 +22,7 @@ scanner".
 The bare command only reads. [`set`](#location-set) and [`gps`](#location-gps)
 write, and they do so by driving the scanner's own menus, so they stop the
 scanner scanning while they run and return it afterwards. It needs a scanner,
-so name one with `--device`.
+which is the only one attached unless `--device` names another.
 
 ## Usage
 
@@ -104,7 +104,7 @@ whole of what can be reached.
 ### Global flags that change these commands
 
 - `--device` names the scanner to use. Get the value from the `port` column of
-  [`devices`](devices.md).
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--output` selects whether the result is printed as lines or as JSON.
 - `--pace` applies to `set` and `gps`, which press keys. It does nothing for
   the bare command, which only reads.
@@ -459,7 +459,7 @@ command can produce are listed in [global flags](../global_flags.md).
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: reading the location: <detail>` | The scanner answered, but not with a position it could parse. | Run with `--verbose` to see the raw exchange. |
 | `error: "<value>" is not a zip code: want five digits, such as 12345` | The argument was not five digits. | Give a five digit US zip code. |
 | `error: name a zip code, or pass --position` | `set` was run with neither. | Give one of the two. |

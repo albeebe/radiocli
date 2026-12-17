@@ -49,6 +49,24 @@ func TestStatus(t *testing.T) {
 		t.Errorf("status reports the display as %q, wanted color, black or white", report.Display)
 	}
 
+	// The harness names the port on every command, so this takes it away again
+	// with an empty one: pflag keeps the last it is given. What has to happen
+	// then depends on how many scanners this machine has.
+	t.Run("without naming a scanner", func(t *testing.T) {
+		var attached []struct{}
+		mustJSON(t, &attached, "devices")
+		if len(attached) > 1 {
+			mustFail(t, "more than one is attached", "--device", "", "status")
+			return
+		}
+
+		res := mustRun(t, "--device", "", "status")
+		if !strings.Contains(res.stdout, harness.device) {
+			t.Errorf("the only scanner attached is %s, and status used another:\n%s",
+				harness.device, res.stdout)
+		}
+	})
+
 	t.Run("printing it as text", func(t *testing.T) {
 		res := mustRun(t, "status")
 

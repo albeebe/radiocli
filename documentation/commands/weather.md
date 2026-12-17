@@ -47,7 +47,8 @@ is parked on a channel, and every command that walks a menu tidies up by
 releasing a hold, so weather is made the exception. Changing the volume or the
 backlight leaves the broadcast playing.
 
-It needs a scanner, so name one with `--device`.
+It needs a scanner, which is the only one attached unless `--device` names
+another.
 
 ## Usage
 
@@ -281,7 +282,7 @@ command can produce are listed in [global flags](../global_flags.md).
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: unknown command "<name>" for "radiocli weather"` | `weather` takes no arguments and has one subcommand, `stop`. | Run `radiocli weather` or `radiocli weather stop`. |
 | `error: opening the weather menu: <detail>` | The scanner refused to open its WX Operation menu. | Run with `--verbose` to see the raw exchange. |
 | `error: choosing "Weather Scan": <detail>` | The scanner opened the menu but the entry could not be reached. The message names the entries it saw instead, and is followed by `Run "radiocli scan" to return the scanner to scanning`. | Run [`scan`](scan.md) to get the scanner out of the menu it was left in. |

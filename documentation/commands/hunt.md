@@ -8,15 +8,16 @@ do not know where to look.
 
 `hunt` drives the scanner through its whole range, round after round, and notes
 every frequency that opens the squelch. It covers all of it because you are not
-expected to know the range, and it goes round again because one pass misses about
-half of what is on the air. **A longer hunt finds more**, so run it for five
-minutes or five days. For each frequency it reports how strong the signal was,
-any tone or digital code, whether it is always there, and a guess at how likely it
-is to be voice. **The guess is not made by listening.** It comes from the band, the
-tone and how the signal behaves, so check a lead with [`tune`](tune.md) before
-relying on it. It **stops the scanner scanning** for as long as it runs, returns it
-afterwards, and changes none of the scanner's settings or lists. It needs a
-scanner, so name one with `--device`.
+expected to know the range, and it goes round again because one pass misses
+about half of what is on the air. **A longer hunt finds more**, so run it for
+five minutes or five days. For each frequency it reports how strong the signal
+was, any tone or digital code, whether it is always there, and a guess at how
+likely it is to be voice. **The guess is not made by listening.** It comes from
+the band, the tone and how the signal behaves, so check a lead with
+[`tune`](tune.md) before relying on it. It **stops the scanner scanning** for
+as long as it runs, returns it afterwards, and changes none of the scanner's
+settings or lists. It needs a scanner, which is the only one attached unless
+`--device` names another.
 
 ## Usage
 
@@ -70,7 +71,7 @@ radiocli hunt --for 1h --save leads.json
 ### Global flags that change this command
 
 - `--device` names the scanner to use. Get the value from the `port` column of
-  [`devices`](devices.md).
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `-o`, `--output` selects `text` or `json`. The default is `text`.
 - `--wait` queues behind another `radiocli` that is using the scanner. `hunt`
   holds the scanner the whole time.

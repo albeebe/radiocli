@@ -16,9 +16,9 @@ transmission, so a frequency identifies nobody. See [`sites`](sites.md) for what
 that means and where the frequencies live.
 
 This asks the scanner directly and usually takes one exchange, without stopping
-the scan. A department with more channels than one reply holds is the exception,
-described in [Long departments](#long-departments) below. It needs a scanner, so
-name one with `--device`.
+the scan. A department with more channels than one reply holds is the
+exception, described in [Long departments](#long-departments) below. It needs a
+scanner, which is the only one attached unless `--device` names another.
 
 A department's contents are two separate requests, `CFREQ` for frequencies and
 `TGID` for talkgroups, and this asks for both. No department holds a mix: which

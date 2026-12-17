@@ -7,17 +7,18 @@ hollow, or unexpectedly quiet.
 ## Overview
 
 The headphone socket on this scanner is wired the wrong way round, and this
-setting exists to correct it. Uniden fixed the fault in the software the scanner
-runs rather than in the socket itself, so a given radio has the problem or does
-not depending on which way this has been left. It matters as soon as anything
-combines the two sides of the socket into a single signal, which is what happens
-whenever the scanner is recorded through a computer: on `invert-phase` the two
-sides cancel each other, and what comes out is around eleven decibels quieter
-with the body taken out of the voice. It sounds reedy and far away rather than
-obviously broken, which is what makes it hard to place. `in-phase` is the setting
-to want. The command changes nothing on your computer and writes no files; the
-setting is stored on the scanner and stays after the command exits and after the
-scanner is unplugged. It needs a scanner, so name one with `--device`.
+setting exists to correct it. Uniden fixed the fault in the software the
+scanner runs rather than in the socket itself, so a given radio has the problem
+or does not depending on which way this has been left. It matters as soon as
+anything combines the two sides of the socket into a single signal, which is
+what happens whenever the scanner is recorded through a computer: on
+`invert-phase` the two sides cancel each other, and what comes out is around
+eleven decibels quieter with the body taken out of the voice. It sounds reedy
+and far away rather than obviously broken, which is what makes it hard to
+place. `in-phase` is the setting to want. The command changes nothing on your
+computer and writes no files; the setting is stored on the scanner and stays
+after the command exits and after the scanner is unplugged. It needs a scanner,
+which is the only one attached unless `--device` names another.
 
 **This setting is not in the scanner's remote protocol.** It lives in a menu, so
 even reading it walks the scanner into Settings and back out, which stops the
@@ -68,7 +69,7 @@ of as a success.
 ### Global flags that change this command
 
 - `--device` names the scanner. Get the value from the `port` column of
-  [`devices`](devices.md).
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `-o`, `--output` selects whether the setting is printed as a line or as JSON.
 - `--pace` changes how quickly the keys that walk the menu are sent. The
   default is fine; slow it down only if the scanner is dropping presses.
@@ -132,7 +133,7 @@ the scanner holds after the change rather than the one that was asked for.
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no scanner named` | No scanner was given. | Pass `--device` with the port from [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: there is no headphone setting called "..."` | `set` was given something other than the two values. | Pass `in-phase` or `invert-phase`. |
 | `error: opening the settings menu: ...` | The scanner refused to open Settings, usually because it is busy with something else. | Run [`scan`](scan.md) to put it back to scanning, then try again. |
 | `error: looking for "Headphone L/R output": ...` | The setting is not in this scanner's menu. Firmware old enough to predate the fix does not have it. | Update the scanner's firmware, or use [`audio record`](audio.md#audio-record), which works around an inverted socket without the setting. |

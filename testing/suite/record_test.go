@@ -12,27 +12,6 @@ import (
 	"testing"
 )
 
-// TestAudioRecord_RefusesWithoutAScanner checks the rule that this command
-// records a scanner rather than a sound card.
-//
-// It is the guard that stops somebody pointing the recorder at a microphone and
-// filling a disk with the room, so it is checked before anything else about the
-// command.
-func TestAudioRecord_RefusesWithoutAScanner(t *testing.T) {
-	// The suite puts --device in front of every command, so this passes an
-	// empty one after it: pflag takes the last it is given, which is how a test
-	// overrides the port the harness chose.
-	res := run(t, "--device", "", "audio", "record", t.TempDir())
-	if res.code == 0 {
-		t.Fatal("recording without a scanner was allowed")
-	}
-	for _, want := range []string{"no scanner named", "labelled"} {
-		if !strings.Contains(res.stderr, want) {
-			t.Errorf("the refusal said %q, wanted it to mention %q", firstLine(res.stderr), want)
-		}
-	}
-}
-
 // TestAudioRecord_ChecksItsTemplateFirst checks that a naming template that
 // cannot work is refused before anything is opened.
 //

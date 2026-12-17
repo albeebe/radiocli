@@ -15,23 +15,22 @@ radiocli version                  # what this binary was built from
 radiocli update --check           # whether a newer release exists
 ```
 
-`devices` prints the port in its `PORT` column. Every command that talks to the
-scanner has to be told which one, because nothing is remembered between runs:
+With one scanner attached, every command uses it:
 
 ```
-radiocli status --device /dev/cu.usbmodem00000000000011
+radiocli status                   # confirm it is answering, and what it is doing
 ```
 
-That gets long, so the examples on the rest of this page are written as if the
-port were in a shell variable:
+**With more than one attached, say which you mean.** `devices` prints each port
+in its `PORT` column, and `--device` takes one:
 
 ```
-SDS=/dev/cu.usbmodem00000000000011
-radiocli --device $SDS status     # confirm it is answering, and what it is doing
+radiocli --device /dev/cu.usbmodem00000000000011 status
 ```
 
-**The lists below leave `--device $SDS` off to stay readable.** Add it to every
-command that touches the radio. The ones that never need it are `devices` and
+The examples on the rest of this page assume one scanner. With more, add
+`--device` to every command that touches the radio. The ones that have no use
+for it are `devices` and
 `audio`, which look at this computer rather than at a scanner, `version`,
 `config` and `update`, which are about the tool itself, `backup`, which reads the
 memory card instead of the serial port, and `colors palette`, which prints a
@@ -167,7 +166,7 @@ radiocli audio output --input "USB Audio CODEC" | ffplay -f s16le -ar 48000 -ac 
 Or keep what it hears, one file per transmission, playing each as it lands:
 
 ```
-radiocli --device $SDS audio record ~/scanner --input "USB Audio CODEC" --listen
+radiocli audio record ~/scanner --input "USB Audio CODEC" --listen
 ```
 
 That writes a WAV every time the scanner stops on something, with a JSON file
@@ -188,8 +187,8 @@ socket is wired the wrong way round. Recording works around it on its own, but
 one command fixes it for everything else too:
 
 ```
-radiocli --device $SDS headphone                  # which way is it wired?
-radiocli --device $SDS headphone set in-phase     # the one to want   (writes)
+radiocli headphone                  # which way is it wired?
+radiocli headphone set in-phase     # the one to want   (writes)
 ```
 
 To listen and record at the same time, or to keep using the scanner while a
@@ -197,9 +196,9 @@ recording runs, start a daemon holding both and leave `--input` off. A sound
 input can only be open once, and sharing it is what the daemon is for:
 
 ```
-radiocli daemon --device $SDS --audio "USB Audio CODEC" &
-radiocli --device $SDS audio record ~/scanner        # in one terminal
-radiocli --device $SDS audio listen                  # in another, at the same time
+radiocli daemon --audio "USB Audio CODEC" &
+radiocli audio record ~/scanner        # in one terminal
+radiocli audio listen                  # in another, at the same time
 ```
 
 ## Finding channels near you

@@ -534,7 +534,8 @@ listen to something immediately, without adding it to the scanner's memory.
 
 Four to eight sentences. What it does, what it changes on the scanner and what
 it leaves alone, and any concept the reader needs. End with what it requires:
-"It needs a scanner, so name one with `--device`."
+"It needs a scanner, which is the only one attached unless `--device` names
+another."
 
 ## Usage
 

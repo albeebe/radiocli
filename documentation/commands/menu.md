@@ -16,8 +16,8 @@ scanner is on, by entering text or choosing an entry. Each write reports the men
 so a step that went somewhere unexpected is visible without a second command.
 
 Menus and [`key`](key.md) are two halves of the same job. This command names
-the places worth going; `key` moves the selection around once there. It needs
-a scanner, so name one with `--device`.
+the places worth going; `key` moves the selection around once there. It needs a
+scanner, which is the only one attached unless `--device` names another.
 
 ## Usage
 

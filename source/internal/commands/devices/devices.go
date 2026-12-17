@@ -33,7 +33,8 @@ func New(app *appcontext.App) *cobra.Command {
 		Aliases: []string{"list"},
 		Short:   "List the scanners attached to this computer",
 		Long: "Devices lists every scanner attached to this computer. It only looks and\n" +
-			"changes nothing: pass a port it prints to --device to talk to that scanner.",
+			"changes nothing. With one attached, every other command uses it. With more\n" +
+			"than one, pass a port it prints to --device to say which you mean.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return run(cmd.Context(), app)

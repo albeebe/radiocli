@@ -397,6 +397,124 @@ func TestDevice(t *testing.T) {
 	})
 }
 
+// TestResolveDevice tests the ResolveDevice function with 100% coverage.
+//
+// Coverage: 100% (8 test cases covering all branches)
+//
+// Test cases:
+//   - Named: a port given with --device is kept and nothing is searched
+//   - NoSearch: an App with no way to look says to name one
+//   - SearchFailed: a failed search is passed on
+//   - NoneAttached: nothing attached gives the advice about cables
+//   - OnlyOne: the single scanner attached is used, and nothing is written
+//   - OnlyOneBusy: a single busy port is used, and nothing is written
+//   - SeveralAttached: more than one is refused, and all are listed
+//   - OneFreeOneBusy: a busy scanner does not make the free one the answer
+func TestResolveDevice(t *testing.T) {
+	// finding builds an App whose search gives a fixed answer, along with
+	// everything it writes to stderr.
+	finding := func(found []device.Info, busy []string, err error) (*App, *bytes.Buffer) {
+		var notes bytes.Buffer
+		app := New()
+		app.Log = slog.New(slog.NewTextHandler(&notes, &slog.HandlerOptions{Level: slog.LevelDebug}))
+		app.FindDevices = func(_ context.Context, log *slog.Logger) ([]device.Info, []string, error) {
+			log.Debug("a line from the search")
+			return found, busy, err
+		}
+		return app, &notes
+	}
+	one := device.Info{Port: "/dev/one", Model: "SDS150", Serial: "1"}
+	two := device.Info{Port: "/dev/two", Model: "SDS150", Serial: "2"}
+
+	t.Run("Named", func(t *testing.T) {
+		app, _ := finding(nil, nil, errors.New("searched"))
+		app.Config.Device = "/dev/named"
+
+		if err := app.ResolveDevice(context.Background()); err != nil {
+			t.Fatalf("ResolveDevice: %v", err)
+		}
+		if app.Config.Device != "/dev/named" {
+			t.Errorf("the port is %q, want the one that was named", app.Config.Device)
+		}
+	})
+
+	t.Run("NoSearch", func(t *testing.T) {
+		if err := New().ResolveDevice(context.Background()); !errors.Is(err, ErrNoDevice) {
+			t.Errorf("got %v, want ErrNoDevice", err)
+		}
+	})
+
+	t.Run("SearchFailed", func(t *testing.T) {
+		want := errors.New("listing failed")
+		app, _ := finding(nil, nil, want)
+		if err := app.ResolveDevice(context.Background()); !errors.Is(err, want) {
+			t.Errorf("got %v, want the failure of the search", err)
+		}
+	})
+
+	t.Run("NoneAttached", func(t *testing.T) {
+		app, _ := finding(nil, nil, nil)
+		if err := app.ResolveDevice(context.Background()); !errors.Is(err, device.ErrNoScanners) {
+			t.Errorf("got %v, want ErrNoScanners", err)
+		}
+	})
+
+	// The silence matters: a command refused a busy scanner goes to the daemon
+	// holding it only if it has written nothing.
+	t.Run("OnlyOne", func(t *testing.T) {
+		app, notes := finding([]device.Info{one}, nil, nil)
+		if err := app.ResolveDevice(context.Background()); err != nil {
+			t.Fatalf("ResolveDevice: %v", err)
+		}
+		if app.Config.Device != one.Port {
+			t.Errorf("the port is %q, want %q", app.Config.Device, one.Port)
+		}
+		if notes.Len() != 0 {
+			t.Errorf("wrote %q, which would stop a daemon being tried", notes)
+		}
+	})
+
+	t.Run("OnlyOneBusy", func(t *testing.T) {
+		app, notes := finding(nil, []string{"/dev/busy"}, nil)
+		if err := app.ResolveDevice(context.Background()); err != nil {
+			t.Fatalf("ResolveDevice: %v", err)
+		}
+		if app.Config.Device != "/dev/busy" {
+			t.Errorf("the port is %q, want the busy one", app.Config.Device)
+		}
+		if notes.Len() != 0 {
+			t.Errorf("wrote %q, which would stop a daemon being tried", notes)
+		}
+	})
+
+	t.Run("SeveralAttached", func(t *testing.T) {
+		app, _ := finding([]device.Info{one, two}, nil, nil)
+		err := app.ResolveDevice(context.Background())
+		if !errors.Is(err, ErrNoDevice) {
+			t.Fatalf("got %v, want ErrNoDevice", err)
+		}
+		for _, want := range []string{"--device", one.Port, two.Port} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("the refusal said %q, which leaves out %q", err, want)
+			}
+		}
+		if app.Config.Device != "" {
+			t.Errorf("the port is %q, want none chosen", app.Config.Device)
+		}
+	})
+
+	t.Run("OneFreeOneBusy", func(t *testing.T) {
+		app, _ := finding([]device.Info{one}, []string{"/dev/busy"}, nil)
+		err := app.ResolveDevice(context.Background())
+		if !errors.Is(err, ErrNoDevice) {
+			t.Fatalf("got %v, want ErrNoDevice", err)
+		}
+		if !strings.Contains(err.Error(), "/dev/busy (in use by another radiocli)") {
+			t.Errorf("the refusal said %q, which leaves out the busy port", err)
+		}
+	})
+}
+
 // TestSetDevice tests the SetDevice function with 100% coverage.
 //
 // Coverage: 100% (1 test case covering all branches)

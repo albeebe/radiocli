@@ -8,20 +8,23 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/albeebe/radiocli/internal/appcontext"
 	"github.com/albeebe/radiocli/internal/audiofeed"
+	"github.com/albeebe/radiocli/internal/device"
 )
 
 // TestNew tests the New function with 100% coverage.
 //
-// Coverage: 100% (3 test cases covering all branches)
+// Coverage: 100% (4 test cases covering all branches)
 //
 // Test cases:
 //   - Wiring: the command is built with its name, its help and its flags
 //   - BadChannel: a channel nobody has is refused before the scanner is touched
+//   - OnlyOneAttached: with no scanner named, the only one attached is held
 //   - NoDeviceWithParentWatch: with no scanner named, serving stops at the
 //     missing device, after the watch on the parent has been started
 func TestNew(t *testing.T) {
@@ -80,6 +83,22 @@ func TestNew(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), "sideways") {
 			t.Errorf("the command reported %q, wanted it to name the channel asked for", err)
+		}
+	})
+
+	// Verify that the only scanner attached is the one held, which shows as the
+	// failure to open it rather than as a complaint that none was named
+	t.Run("OnlyOneAttached", func(t *testing.T) {
+		const port = "/dev/radiocli-no-such-port"
+		app := newApp()
+		app.Config.Device = ""
+		app.FindDevices = func(context.Context, *slog.Logger) ([]device.Info, []string, error) {
+			return []device.Info{{Port: port}}, nil, nil
+		}
+
+		err := execute(app)
+		if err == nil || !strings.Contains(err.Error(), port) {
+			t.Errorf("the command reported %v, wanted it to have tried %s", err, port)
 		}
 	})
 

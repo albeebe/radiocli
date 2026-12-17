@@ -17,9 +17,9 @@ listed](#why-channels-are-not-listed).
 
 The system can be named by its index, which [`systems`](systems.md) reports
 under `-o json`, or by its name, which is easier to type but costs several
-extra exchanges with the scanner. The command reads only: it changes nothing
-on the scanner and writes nothing to the config file. It needs a scanner, so
-name one with `--device`.
+extra exchanges with the scanner. The command reads only: it changes nothing on
+the scanner and writes nothing to the config file. It needs a scanner, which is
+the only one attached unless `--device` names another.
 
 ## Usage
 
@@ -79,9 +79,8 @@ ambiguous the command refuses rather than guessing, and says to use an index.
 
 ### Global flags that change this command
 
-- `--device` names the scanner to read. Get the value from the `port` column
-  of [`devices`](devices.md). Without it the command fails with
-  `no scanner named`.
+- `--device` names the scanner to read. Get the value from the `port` column of
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--output` selects whether the departments are printed as a table or as
   JSON.
 
@@ -385,7 +384,7 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: no system is called "<name>": the scanner has ...` | No system carries that name. | Use one of the names in the message, or an index. |
 | `error: no system has index <n>: the scanner has ...` | No system carries that index. | Run [`systems`](systems.md) with `-o json` to see the indexes. |
 | `error: <n> systems are called "<name>": name one by its index instead` | Two or more systems share the name given. | Use the index, from [`systems`](systems.md) with `-o json`. |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: reading the favorites lists: <detail>` | The system had to be looked up by name or checked for existence, and that read failed. | Run with `--verbose` to see the raw exchange. |
 | `error: reading the systems: <detail>` | The same lookup failed while reading a favorites list's systems. | Run with `--verbose` to see the raw exchange. |
 | `error: reading the departments: <detail>` | The scanner did not answer the request for the departments. | Run with `--verbose` to see the raw exchange, and check the firmware version with [`status`](status.md). |

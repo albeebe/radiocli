@@ -13,10 +13,10 @@ volume, squelch, and battery voltage, all in one reading.
 
 It is also the only honest view of a menu. [`menu`](menu.md) reports the
 entries the protocol says a menu holds, and that list can omit entries which
-are really on screen and really in the path of the knob. Anything counting
-menu positions should count them here. The command reads only: it changes
-nothing on the scanner and writes nothing to the config file. It needs a
-scanner, so name one with `--device`.
+are really on screen and really in the path of the knob. Anything counting menu
+positions should count them here. The command reads only: it changes nothing on
+the scanner and writes nothing to the config file. It needs a scanner, which is
+the only one attached unless `--device` names another.
 
 ## Usage
 
@@ -35,8 +35,8 @@ radiocli screen [flags]
 
 ### Global flags that change this command
 
-- `--device` names the scanner to read. Get the value from the `port` column
-  of [`devices`](devices.md).
+- `--device` names the scanner to read. Get the value from the `port` column of
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--output` selects whether the display is printed as lines or as JSON.
 
 `--pace` has no effect here. This command presses no keys.
@@ -243,5 +243,5 @@ command can produce are listed in [global flags](../global_flags.md).
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: reading the screen: <detail>` | The scanner did not answer the request for its display. | Run with `--verbose` to see the raw exchange, and check the firmware version with [`status`](status.md). |

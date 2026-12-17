@@ -23,7 +23,8 @@ the key when that is refused, checks where the scanner is **before every press
 and never after**, and then returns it from quick search, from a hold, or from
 a custom search if that is where it ended up. On a scanner that is already
 scanning it presses nothing at all, which makes it safe to run whenever you are
-unsure. It needs a scanner, so name one with `--device`.
+unsure. It needs a scanner, which is the only one attached unless `--device`
+names another.
 
 **There is a fifth place, and it is the one nothing else puts right: the
 weather channels.** A scanner left there by [`weather`](weather.md) is out of
@@ -51,7 +52,8 @@ radiocli scan [flags]
 ### Global flags that change this command
 
 - `--device` names the scanner to return. Get the value from the `port` column
-  of [`devices`](devices.md).
+  of [`devices`](devices.md). Only needed when more than one scanner is
+  attached.
 - `--pace` sets the gap between key presses, for the screens that need more
   than one.
 
@@ -230,7 +232,7 @@ command can produce are listed in [global flags](../global_flags.md).
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: asking the scanner where it is: <detail>` | The scanner would not say whether it was in a menu. | Run with `--verbose` to see the raw exchange. |
 | `error: leaving the menus: <detail>` | The scanner refused the key press. | Press AVOID on the scanner itself. |
 | `error: could not leave the menus after 8 attempts: the scanner is on the "<name>" screen, and needs a key press on the scanner itself` | Eight presses did not get it out. | The named screen holds the scanner in a way this command cannot break; press a key on the scanner. |

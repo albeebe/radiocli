@@ -71,7 +71,7 @@ func New(app *appcontext.App) *cobra.Command {
 	f.StringVar(&flags.config, "config", "", "path to the config file (default: user config directory)")
 	f.BoolVarP(&flags.verbose, "verbose", "v", false, "enable debug logging")
 	f.StringVarP(&flags.output, "output", "o", string(appcontext.OutputText), "output format: text or json")
-	f.StringVar(&flags.device, "device", "", "serial port of the scanner to use, such as /dev/tty.usbmodem14201")
+	f.StringVar(&flags.device, "device", "", "serial port of the scanner to use, such as /dev/tty.usbmodem14201 (default: the only one attached)")
 	f.StringVar(&flags.pace, "pace", string(device.DefaultPace), "how quickly keys are sent to the scanner: "+device.PaceNames())
 	f.DurationVar(&flags.wait, "wait", 0, "how long to wait for another radiocli to finish with the scanner (default: do not wait)")
 

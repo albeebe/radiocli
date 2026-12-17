@@ -258,9 +258,12 @@ func runListen(ctx context.Context, app *appcontext.App, opts listenOptions) err
 			"inside a daemon:\nrun it in a terminal of its own instead")
 	}
 
-	if opts.input == "" && app.Config.Device == "" {
-		return fmt.Errorf("%w: name one with --device, or pass --input to listen to a sound "+
-			"input directly", appcontext.ErrNoDevice)
+	// Only the daemon's audio needs a scanner, since the daemon is found by the
+	// port it holds.
+	if opts.input == "" {
+		if err := app.ResolveDevice(ctx); err != nil {
+			return fmt.Errorf("%w\n\nOr pass --input to listen to a sound input directly", err)
+		}
 	}
 
 	if opts.hang <= 0 {

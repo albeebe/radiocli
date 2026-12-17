@@ -10,16 +10,16 @@ whenever a channel is busy. `receiving` takes a reading at the moment you run
 it: whether audio is coming out of the scanner right now, which channel it is
 on, where that channel lives in its memory, and the frequency or talkgroup
 behind it. The reading is instantaneous rather than a summary, and the first
-field is the one to read. **A scanning radio still names a channel**, because it
-answers with whichever channel it happened to be checking at the instant it was
-asked, and that reply is indistinguishable from one about a real transmission
-unless you look at `receiving` first. When `receiving` is `no`, the command says
-so on stderr as well. The command presses no keys and changes nothing on the
-scanner or on your computer, so it is safe to run repeatedly. When a
-[`daemon`](daemon.md) holds the scanner it runs alongside whatever else is
-running rather than waiting for it; a scanner held by an ordinary command is
-reported as busy, like any other command. It needs a scanner, so name one with
-`--device`.
+field is the one to read. **A scanning radio still names a channel**, because
+it answers with whichever channel it happened to be checking at the instant it
+was asked, and that reply is indistinguishable from one about a real
+transmission unless you look at `receiving` first. When `receiving` is `no`,
+the command says so on stderr as well. The command presses no keys and changes
+nothing on the scanner or on your computer, so it is safe to run repeatedly.
+When a [`daemon`](daemon.md) holds the scanner it runs alongside whatever else
+is running rather than waiting for it; a scanner held by an ordinary command is
+reported as busy, like any other command. It needs a scanner, which is the only
+one attached unless `--device` names another.
 
 ## Usage
 
@@ -39,7 +39,7 @@ radiocli receiving [flags]
 ### Global flags that change this command
 
 - `--device` names the scanner to read. Get the value from the `port` column of
-  [`devices`](devices.md).
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `-o`, `--output` selects whether the reading is printed as lines or as JSON.
   Both carry the same fields.
 - `-v`, `--verbose` adds debug lines about the exchange with the scanner to
@@ -166,7 +166,7 @@ one whose transmission had already begun when the scanner stopped on it.
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no scanner named` | No scanner was given. | Pass `--device` with the port from [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: opening <port>: no such file or directory (run "radiocli devices" to see what is attached)` | The port does not exist. | Check the scanner is plugged in and switched on, and run [`devices`](devices.md) for the current port. |
 | `error: <port> is in use by another radiocli` | Another invocation has the scanner. | Wait for it, pass `--wait` to queue behind it, or start a [`daemon`](daemon.md) so several commands can share the scanner. |
 | `error: asking the scanner what it is hearing: ...` | The scanner stopped answering part way through the exchange. The text after the colon comes from the connection. | Check the cable, then run [`status`](status.md) to confirm the scanner is still answering. |

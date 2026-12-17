@@ -24,9 +24,9 @@ that changes the setting cycles the light afterwards, so the keys light up when
 they are supposed to and nobody has to know why.
 
 Reading the light changes nothing and does not stop the scan. Reading or
-writing the keypad setting means opening a menu, which stops the scan for a
-few seconds and returns it afterwards. It needs a scanner, so name one with
-`--device`.
+writing the keypad setting means opening a menu, which stops the scan for a few
+seconds and returns it afterwards. It needs a scanner, which is the only one
+attached unless `--device` names another.
 
 ## Usage
 
@@ -244,4 +244,4 @@ Every failure exits with status `1` and prints to stderr.
 | `error: the keypad light is still off after setting it to on` | The choice was made and the scanner still reports the old value. | Check by hand with `radiocli backlight keys`. |
 | `error: the keypad light setting shows "<text>", which is neither "Enable" nor "Disable"` | The walk landed somewhere unexpected. | Run `radiocli scan`, then look with `radiocli screen`. |
 | `error: response to "STS" has an invalid backlight: "<value>"` | The scanner reported something other than a number for the light. | Run with `--verbose` to see the raw exchange. |
-| `error: no scanner named` | No port was passed with `--device`. | Pass `--device` with a port from [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |

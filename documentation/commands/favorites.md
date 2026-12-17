@@ -10,12 +10,12 @@ which hold departments, which hold channels, and the scanner scans the lists
 you have switched on. `favorites` reports those lists by name, says which are
 included in scanning, and shows the quick key and number tag assigned to each.
 Alongside the lists you created, the scanner reports two of its own scan
-sources, the full RadioReference database and Search with Scan; both are
-marked so they are not mistaken for lists you can edit. To see what is inside
-a list, run [`systems`](systems.md) with its name or index. The bare command
-reads only: it changes nothing on the scanner and writes nothing to the config
-file. [`scan`](#favorites-scan) chooses which lists are scanned. It needs a
-scanner, so name one with `--device`.
+sources, the full RadioReference database and Search with Scan; both are marked
+so they are not mistaken for lists you can edit. To see what is inside a list,
+run [`systems`](systems.md) with its name or index. The bare command reads
+only: it changes nothing on the scanner and writes nothing to the config file.
+[`scan`](#favorites-scan) chooses which lists are scanned. It needs a scanner,
+which is the only one attached unless `--device` names another.
 
 ## Usage
 
@@ -40,9 +40,8 @@ the [global flags](../global_flags.md).
 
 ### Global flags that change this command
 
-- `--device` names the scanner to read. Get the value from the `port` column
-  of [`devices`](devices.md). Without it the command fails with
-  `no scanner named`.
+- `--device` names the scanner to read. Get the value from the `port` column of
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--output` selects whether the lists are printed as a table or as JSON.
 
 `--pace` has no effect on the bare command, which presses no keys. It matters a
@@ -84,7 +83,7 @@ $ radiocli favorites -o json
 ]
 ```
 
-Listing a scanner other than the selected one:
+Listing one scanner when more than one is attached:
 
 ```
 radiocli --device /dev/cu.usbmodem00000000000011 favorites
@@ -443,7 +442,7 @@ command can produce are listed in [global flags](../global_flags.md).
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: opening <port>: no such file or directory (run "radiocli devices" to see what is attached)` | The named port does not exist. | Run [`devices`](devices.md) to find the current port, and pass that. |
 | `error: reading the favorites lists: <detail>` | The scanner did not answer the request for its lists. | Run with `--verbose` to see the raw exchange, and check the firmware version with [`status`](status.md). |
 | `error: reading the favorites lists: the scanner's answer is not valid XML: <detail>` | The scanner answered, but not with a document that could be parsed. | Run with `--verbose` to see the raw exchange, and check the firmware version with [`status`](status.md). |

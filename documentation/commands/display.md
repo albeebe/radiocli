@@ -19,7 +19,8 @@ and does not stop the scan. Writing does not: the scanner offers no way to set
 this remotely, so `display mode` walks its menus with key presses, which stops
 the scan until it is done and then returns the scanner to scanning.
 
-The command needs a scanner, so name one with `--device`.
+The command needs a scanner, which is the only one attached unless `--device`
+names another.
 
 ## Usage
 
@@ -56,7 +57,7 @@ scanner is touched.
 ### Global flags that change this command
 
 - `--device` names the scanner to use. Get the value from the `port` column of
-  [`devices`](devices.md).
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--output` selects whether the report is printed as lines or as JSON.
 - `--pace` sets the gap between key presses during the menu walk, and so
   affects `display mode <mode>` only. It has no effect when reporting, which
@@ -189,7 +190,7 @@ command can produce are listed in [global flags](../global_flags.md).
 | ------- | ------- | --- |
 | `error: "<value>" is not a display mode: want color, black, white` | The argument is not one of the three modes. The scanner was not touched. | Pass `color`, `black`, or `white`. |
 | `error: accepts at most 1 arg(s), received <n>` | More than one mode was given. | Pass one mode, or none to report. |
-| `error: no scanner named: name one with --device, or run "radiocli devices" to see what is attached` | No port was passed with `--device`. | Pass `--device` with a port from the `port` column of [`devices`](devices.md). |
+| `error: no scanner named, and more than one is attached: name one with --device` followed by the list | `--device` was not given and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed. |
 | `error: reading the display mode: <detail>` | The scanner did not answer the status request that carries the mode. | Run with `--verbose` to see the raw exchange, and check the cable. |
 | `error: opening the top menu: <detail>` | The scanner refused to open its menu, which it does while it is busy with something else on screen. | Check what it is showing with [`screen`](screen.md), and clear it before trying again. |
 | `error: looking for "<entry>": <detail>` followed by `Run "radiocli scan" to return the scanner to scanning` | The walk could not find a menu entry. The scanner is left inside the menus. | Run [`scan`](scan.md). Then check the entry is still called that on this firmware with [`screen`](screen.md). |

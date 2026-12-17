@@ -28,7 +28,8 @@ It finds conventional channels. A trunked system shows up as the separate
 frequencies it transmits on, and nothing in the report says they belong
 together.
 
-It needs a scanner, so name one with `--device`.
+It needs a scanner, which is the only one attached unless `--device` names
+another.
 
 ## Usage
 
@@ -137,7 +138,7 @@ the sweep until its time is up. It is not a limit on the whole command, which is
 ### Global flags that change this command
 
 - `--device` names the scanner to use. Get the value from the `port` column of
-  [`devices`](devices.md).
+  [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `-o`, `--output` selects `text` or `json`. The default is `text`.
 - `--pace` sets the gap between key presses while the session is created and
   deleted.
