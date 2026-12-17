@@ -192,8 +192,10 @@ func Test_setups(t *testing.T) {
 		}
 		refuses(t, app, "reading the saved setups", "saved")
 
-		t.Setenv("HOME", "")
-		t.Setenv("XDG_CONFIG_HOME", "")
+		// Each platform keeps the folder under a variable of its own.
+		for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
+			t.Setenv(name, "")
+		}
 		app.Config.Path = ""
 		if _, _, err := do(t, app, "saved"); err == nil {
 			t.Error("no folder for the config file was not reported")
