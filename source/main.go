@@ -18,6 +18,7 @@ import (
 	"github.com/albeebe/radiocli/internal/appcontext"
 	"github.com/albeebe/radiocli/internal/broker"
 	"github.com/albeebe/radiocli/internal/commands/audio"
+	"github.com/albeebe/radiocli/internal/commands/avoid"
 	"github.com/albeebe/radiocli/internal/commands/backlight"
 	"github.com/albeebe/radiocli/internal/commands/backup"
 	"github.com/albeebe/radiocli/internal/commands/banks"
@@ -34,10 +35,12 @@ import (
 	"github.com/albeebe/radiocli/internal/commands/display"
 	"github.com/albeebe/radiocli/internal/commands/favorites"
 	"github.com/albeebe/radiocli/internal/commands/headphone"
+	"github.com/albeebe/radiocli/internal/commands/hold"
 	"github.com/albeebe/radiocli/internal/commands/hunt"
 	"github.com/albeebe/radiocli/internal/commands/key"
 	"github.com/albeebe/radiocli/internal/commands/location"
 	"github.com/albeebe/radiocli/internal/commands/menu"
+	"github.com/albeebe/radiocli/internal/commands/power"
 	"github.com/albeebe/radiocli/internal/commands/receiving"
 	"github.com/albeebe/radiocli/internal/commands/root"
 	"github.com/albeebe/radiocli/internal/commands/scan"
@@ -62,6 +65,7 @@ import (
 // its package and adding its constructor here, and nothing else.
 var commands = []func(*appcontext.App) *cobra.Command{
 	audio.New,
+	avoid.New,
 	backlight.New,
 	backup.New,
 	banks.New,
@@ -78,10 +82,12 @@ var commands = []func(*appcontext.App) *cobra.Command{
 	display.New,
 	favorites.New,
 	headphone.New,
+	hold.New,
 	hunt.New,
 	key.New,
 	location.New,
 	menu.New,
+	power.New,
 	receiving.New,
 	scan.New,
 	scanning.New,

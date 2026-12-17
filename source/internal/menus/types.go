@@ -15,6 +15,9 @@ import (
 // its own keys: Yes="E" / No=".".
 const deletePrompt = "Confirm Delete?"
 
+// heldOn is what the scanner writes against an entry it is held on.
+const heldOn = "On"
+
 // leaveAttempts bounds the escape. A menu opened several levels deep needs a
 // press per level, and a handful covers the deepest this scanner goes.
 const leaveAttempts = 8

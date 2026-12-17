@@ -365,6 +365,7 @@ Interrupting a command with Ctrl-C exits with status `1` and prints nothing.
 - [`devices`](commands/devices.md) — list the attached scanners and their ports.
 - [`daemon`](commands/daemon.md) — hold a scanner so that other commands queue for it instead of being refused.
 - [`status`](commands/status.md) — confirm the named scanner is responding, and report what it is doing.
+- [`avoid`](commands/avoid.md): skip a system, department, site or channel, and list what is being skipped.
 - [`backlight`](commands/backlight.md) — report whether the scanner is lit, switch it on or off, and choose whether the keypad lights with it.
 - [`battery`](commands/battery.md) — report the scanner's battery charge.
 - [`backup`](commands/backup.md) — copy the scanner's memory card to this computer. The only command that does not use the serial port, and the only one that works while the scanner is in mass storage mode.
@@ -373,12 +374,14 @@ Interrupting a command with Ctrl-C exits with status `1` and prints nothing.
 - [`display`](commands/display.md) — report whether the scanner draws its screen in color, and switch it between color and black and white.
 - [`channels`](commands/channels.md) — list the channels in a department, with the frequency or talkgroup each receives.
 - [`clock`](commands/clock.md) — report or correct the scanner's date and time.
+- [`hold`](commands/hold.md): keep the scanner on one channel, department or system, and step between channels.
 - [`location`](commands/location.md) — report the position the scanner is working from, set it from a zip code or a latitude and longitude, hand it back to the GPS, or take it away again.
 - [`favorites`](commands/favorites.md) — list the scanner's favorites lists, and choose which are scanned.
 - [`systems`](commands/systems.md) — list the systems inside one favorites list.
 - [`departments`](commands/departments.md) — list the departments inside one system.
 - [`sites`](commands/sites.md) — list the sites of a trunked system, and the pool of frequencies each holds.
 - [`menu`](commands/menu.md) — report the menu the scanner is showing, and move around it.
+- [`power`](commands/power.md): turn the scanner off.
 - [`scan`](commands/scan.md) — leave the menus and return the scanner to scanning.
 - [`scanning`](commands/scanning.md) — report what the scanner is working through right now.
 - [`screen`](commands/screen.md) — report the scanner's display as text.

@@ -152,13 +152,13 @@ func TestDepartments(t *testing.T) {
 		}
 
 		// A department the scanner is not skipping keeps its quick key.
-		want := Department{Name: "Test Department", Index: "20", Avoided: false, QuickKey: "4"}
+		want := Department{Name: "Test Department", Index: "20", Avoided: false, Avoid: "Off", QuickKey: "4"}
 		if departments[0] != want {
 			t.Errorf("expected %+v, got %+v", want, departments[0])
 		}
 
 		// An avoided department with no quick key reports both.
-		want = Department{Name: "Avoided Department", Index: "21", Avoided: true, QuickKey: ""}
+		want = Department{Name: "Avoided Department", Index: "21", Avoided: true, Avoid: "On", QuickKey: ""}
 		if departments[1] != want {
 			t.Errorf("expected %+v, got %+v", want, departments[1])
 		}
@@ -614,7 +614,7 @@ func TestFrequencies(t *testing.T) {
 		}
 
 		// A conventional channel carries a frequency and no talkgroup.
-		want := Channel{Name: "Test Channel", Index: "30", Frequency: "146.5200", Talkgroup: "", Avoided: false}
+		want := Channel{Name: "Test Channel", Index: "30", Frequency: "146.5200", Talkgroup: "", Avoided: false, Avoid: "Off"}
 		if channels[0] != want {
 			t.Errorf("expected %+v, got %+v", want, channels[0])
 		}
@@ -1765,7 +1765,7 @@ func TestSites(t *testing.T) {
 			t.Fatalf("expected 2 sites, got %d", len(sites))
 		}
 
-		want := Site{Name: "Test Site", Index: "50", Avoided: false, QuickKey: "5"}
+		want := Site{Name: "Test Site", Index: "50", Avoided: false, Avoid: "Off", QuickKey: "5"}
 		if sites[0] != want {
 			t.Errorf("expected %+v, got %+v", want, sites[0])
 		}
@@ -1818,12 +1818,12 @@ func TestSystems(t *testing.T) {
 		}
 
 		// The scanner's own word for the type is passed through untranslated.
-		want := System{Name: "Test System", Index: "10", Kind: "Conventional", Avoided: false, QuickKey: "2", NumberTag: ""}
+		want := System{Name: "Test System", Index: "10", Kind: "Conventional", Avoided: false, Avoid: "Off", QuickKey: "2", NumberTag: ""}
 		if systems[0] != want {
 			t.Errorf("expected %+v, got %+v", want, systems[0])
 		}
 
-		want = System{Name: "Trunked System", Index: "11", Kind: "P25 Standard", Avoided: true, QuickKey: "", NumberTag: "3"}
+		want = System{Name: "Trunked System", Index: "11", Kind: "P25 Standard", Avoided: true, Avoid: "On", QuickKey: "", NumberTag: "3"}
 		if systems[1] != want {
 			t.Errorf("expected %+v, got %+v", want, systems[1])
 		}
@@ -1873,7 +1873,7 @@ func TestTalkgroups(t *testing.T) {
 		}
 
 		// A trunked channel carries a talkgroup and no frequency.
-		want := Channel{Name: "Test Talkgroup", Index: "40", Frequency: "", Talkgroup: "1001", Avoided: false}
+		want := Channel{Name: "Test Talkgroup", Index: "40", Frequency: "", Talkgroup: "1001", Avoided: false, Avoid: "Off"}
 		if channels[0] != want {
 			t.Errorf("expected %+v, got %+v", want, channels[0])
 		}
@@ -2314,6 +2314,166 @@ func Test_addressable(t *testing.T) {
 	t.Run("Blank", func(t *testing.T) {
 		if err := addressable("  ", "department"); err == nil {
 			t.Error("expected an error for an index of nothing but spaces, got none")
+		}
+	})
+}
+
+// memory answers as a scanner holding one list, with two systems in it, would.
+// Both systems hold a department called Dispatch, so a name can be ambiguous.
+func memory() *stubConn {
+	answers := map[string]string{
+		"GLT,FL":       `<GLT><FL Name="List" Index="1"/></GLT>`,
+		"GLT,SYS,1":    `<GLT><SYS Name="Town" Index="10"/><SYS Name="County" Index="20"/></GLT>`,
+		"GLT,DEPT,10":  `<GLT><DEPT Name="Fire" Index="11"/><DEPT Name="Dispatch" Index="12"/></GLT>`,
+		"GLT,DEPT,20":  `<GLT><DEPT Name="Dispatch" Index="21"/></GLT>`,
+		"GLT,SITE,10":  `<GLT></GLT>`,
+		"GLT,SITE,20":  `<GLT><SITE Name="Hill" Index="22"/></GLT>`,
+		"GLT,CFREQ,11": `<GLT><CFREQ Name="Main" Index="13" Freq="155.0"/></GLT>`,
+	}
+	return &stubConn{exec: func(command string) (string, error) {
+		if doc, ok := answers[command]; ok {
+			return doc, nil
+		}
+		return "", errors.New("unexpected command: " + command)
+	}}
+}
+
+// TestFindChannel tests the FindChannel function with 100% coverage.
+//
+// Coverage: 100% (3 test cases covering all branches)
+//
+// Test cases:
+//   - Name: a channel is found by name, in any case
+//   - Missing: an index the department does not hold is refused
+//   - ReadError: a failed read is passed on
+func TestFindChannel(t *testing.T) {
+	// Verify that a name finds the channel.
+	t.Run("Name", func(t *testing.T) {
+		c, err := FindChannel(context.Background(), device.New(memory()), "11", "main")
+		if err != nil || c.Index != "13" {
+			t.Fatalf("got %+v and %v, want the channel at 13", c, err)
+		}
+	})
+
+	// Verify that an index is checked rather than believed.
+	t.Run("Missing", func(t *testing.T) {
+		_, err := FindChannel(context.Background(), device.New(memory()), "11", "99")
+		if err == nil || !strings.Contains(err.Error(), "no channel has the index 99") {
+			t.Fatalf("got %v, want the index refused", err)
+		}
+	})
+
+	// Verify that a failed read is passed on.
+	t.Run("ReadError", func(t *testing.T) {
+		if _, err := FindChannel(context.Background(), device.New(memory()), "77", "Main"); err == nil {
+			t.Fatal("a read that failed was not reported")
+		}
+	})
+}
+
+// TestFindDepartment tests the FindDepartment function with 100% coverage.
+//
+// Coverage: 100% (3 test cases covering all branches)
+//
+// Test cases:
+//   - Index: an index finds the department and the system that holds it
+//   - Name: a name does the same
+//   - Ambiguous: a name two departments share is refused
+func TestFindDepartment(t *testing.T) {
+	// Verify that the system comes back with the department.
+	t.Run("Index", func(t *testing.T) {
+		d, s, err := FindDepartment(context.Background(), device.New(memory()), "21")
+		if err != nil || d.Name != "Dispatch" || s.Name != "County" {
+			t.Fatalf("got %+v in %+v and %v, want Dispatch in County", d, s, err)
+		}
+	})
+
+	// Verify that a name works as well.
+	t.Run("Name", func(t *testing.T) {
+		d, s, err := FindDepartment(context.Background(), device.New(memory()), "fire")
+		if err != nil || d.Index != "11" || s.Index != "10" {
+			t.Fatalf("got %+v in %+v and %v, want 11 in 10", d, s, err)
+		}
+	})
+
+	// Verify that a shared name is not guessed at.
+	t.Run("Ambiguous", func(t *testing.T) {
+		_, _, err := FindDepartment(context.Background(), device.New(memory()), "Dispatch")
+		if err == nil || !strings.Contains(err.Error(), "name one by its index") {
+			t.Fatalf("got %v, want the name refused", err)
+		}
+	})
+}
+
+// TestFindSite tests the FindSite function with 100% coverage.
+//
+// Coverage: 100% (1 test case covering all branches)
+//
+// Test cases:
+//   - Success: a site is found with the system that holds it
+func TestFindSite(t *testing.T) {
+	// Verify that the system comes back with the site.
+	t.Run("Success", func(t *testing.T) {
+		site, s, err := FindSite(context.Background(), device.New(memory()), "Hill")
+		if err != nil || site.Index != "22" || s.Index != "20" {
+			t.Fatalf("got %+v in %+v and %v, want 22 in 20", site, s, err)
+		}
+	})
+}
+
+// TestFindSystem tests the FindSystem function with 100% coverage.
+//
+// Coverage: 100% (2 test cases covering all branches)
+//
+// Test cases:
+//   - Success: a system is found by name
+//   - ReadError: a failed read is passed on
+func TestFindSystem(t *testing.T) {
+	// Verify that a name finds the system.
+	t.Run("Success", func(t *testing.T) {
+		s, err := FindSystem(context.Background(), device.New(memory()), "County")
+		if err != nil || s.Index != "20" {
+			t.Fatalf("got %+v and %v, want the system at 20", s, err)
+		}
+	})
+
+	// Verify that a failed read is passed on.
+	t.Run("ReadError", func(t *testing.T) {
+		conn := &stubConn{exec: func(string) (string, error) { return "", errors.New("the port is gone") }}
+		if _, err := FindSystem(context.Background(), device.New(conn), "County"); err == nil {
+			t.Fatal("a read that failed was not reported")
+		}
+	})
+}
+
+// Test_findWithin tests the failures of the findWithin function, whose success is
+// covered through FindDepartment and FindSite.
+//
+// Coverage: 100% (2 test cases covering the paths the callers do not)
+//
+// Test cases:
+//   - SystemsError: a failure to read the systems is passed on
+//   - ReadError: a failure to read what one system holds is passed on
+func Test_findWithin(t *testing.T) {
+	// Verify that the systems failing to read stops the search.
+	t.Run("SystemsError", func(t *testing.T) {
+		conn := &stubConn{exec: func(string) (string, error) { return "", errors.New("the port is gone") }}
+		if _, _, err := FindSite(context.Background(), device.New(conn), "Hill"); err == nil {
+			t.Fatal("a read that failed was not reported")
+		}
+	})
+
+	// Verify that one system failing to read stops it as well.
+	t.Run("ReadError", func(t *testing.T) {
+		good := memory()
+		conn := &stubConn{exec: func(command string) (string, error) {
+			if command == "GLT,SITE,20" {
+				return "", errors.New("the port is gone")
+			}
+			return good.exec(command)
+		}}
+		if _, _, err := FindSite(context.Background(), device.New(conn), "Hill"); err == nil {
+			t.Fatal("a read that failed was not reported")
 		}
 	})
 }

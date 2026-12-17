@@ -146,6 +146,19 @@ scanning, walked away from a held scanner reporting success, because it only
 knew about menus and quick search. Found because the radio sat on one channel
 for ten minutes and the tool insisted everything was fine.
 
+### Holding a department is a hold the mode does not show
+
+*2026-12-16*
+
+The mode is not the whole answer either. Hold a system or a department and the
+scanner goes on scanning inside it, and goes on reporting `Scan Mode`. The jump
+back to scanning does not release it, because the scanner believes it is already
+there. `radiocli scan` missed it for that reason, and left the scanner confined
+to one system while reporting success.
+
+The `Hold` attribute on the system and department in `GSI` is what says so, and
+sending the same hold again is what lets go.
+
 ### The firmware image is encrypted, so there is no font to extract
 
 *2026-08-06*

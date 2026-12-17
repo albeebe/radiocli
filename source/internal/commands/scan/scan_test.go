@@ -457,7 +457,7 @@ func Test_presses(t *testing.T) {
 
 // Test_resume covers returning the scanner to scanning and saying what it did.
 //
-// Coverage: 100% (8 test cases covering every branch)
+// Coverage: 100% (11 test cases covering every branch)
 //
 // Test cases:
 //   - AlreadyScanning: a scanner already scanning is left alone quietly
@@ -467,7 +467,10 @@ func Test_presses(t *testing.T) {
 //   - QuickSearch: a scanner in quick search is released and said so
 //   - HoldWithName: a held scanner names what it was parked on
 //   - HoldWithoutName: a hold found only on the second look is still reported
+//   - ResumeFails: a scanner that stops answering part way is reported
+//   - LeaveModeFails: one that stops answering at the last question is too
 //   - LeftMode: a scanner brought back from a mode says which one
+//   - Confined: a scanner held on one system is let out, and it is named
 func Test_resume(t *testing.T) {
 	// Verify a scanner that is already scanning is left alone
 	t.Run("AlreadyScanning", func(t *testing.T) {
@@ -721,6 +724,34 @@ func Test_resume(t *testing.T) {
 		}
 		if !strings.Contains(notes.String(), "left Custom Search") {
 			t.Errorf("resume wrote %q, wanted it to name the mode it left", notes.String())
+		}
+	})
+
+	// Verify a scanner confined to one system is let out and says so
+	t.Run("Confined", func(t *testing.T) {
+		app := appcontext.New()
+		notes := &bytes.Buffer{}
+		app.Stdout = &bytes.Buffer{}
+		app.Stderr = notes
+
+		held := "On"
+		client := device.New(&stubConn{
+			exec: func(command string) (string, error) {
+				if command == "HLD,SYS,10," {
+					held = "Off"
+				}
+				return "", nil
+			},
+			execXML: func(string) (string, error) {
+				return `<Info Mode="Scan Mode" V_Screen="scan"><System Name="Town" Index="10" Hold="` + held + `"/></Info>`, nil
+			},
+		})
+
+		if err := resume(context.Background(), app, client); err != nil {
+			t.Fatalf("resume: %v", err)
+		}
+		if !strings.Contains(notes.String(), "scanning only Town") {
+			t.Errorf("resume wrote %q, wanted it to name the system", notes.String())
 		}
 	})
 }

@@ -12,6 +12,8 @@ That third rule is why `ErrIncomplete` exists. A truncated list is returned as t
 
 The name-or-index lookup lives here for the same reason. `ResolveSystem`, `ResolveDepartment`, `ResolveSite` and `ResolveFavorites` are each four lines, and four command packages carried seven copies of them between them, three of `ResolveSystem` alone. They belong here rather than in any one command because the expensive half of the decision is a catalog question: an index is answered without reading anything, and for a department name the read is every list, every system and every department on the scanner.
 
+Resolving takes an index at its word, which is right for a read, where a wrong index reads nothing. It is wrong for a change, because the scanner answers OK to holding or avoiding an index nothing is stored under. `FindSystem`, `FindDepartment`, `FindSite` and `FindChannel` are for that case. They read the lists whichever form they are given, refuse an index that is not in them, and return the entry itself along with the system it sits in.
+
 That second rule is enforced here rather than left to callers. `ReadSystems` refuses a built-in source before it sends anything, by reserved index, so the name and the index are refused by the same check and no command above it can reach the scanner without passing through. The full database's answer leaves the serial interface dead until the radio is power cycled, reproduced twice, which is why the refusal sits at the point where the request would go on the wire instead of in the command that happens to ask today.
 
 ## How we use it?

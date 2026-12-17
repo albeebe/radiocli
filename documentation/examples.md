@@ -136,6 +136,25 @@ $ radiocli tune 1030kHz
 error: the scanner cannot receive 1.0300 MHz: it covers 25.0000 MHz to 512.0000 MHz, ...
 ```
 
+## Staying on one thing, and skipping another
+
+```
+radiocli hold                                     # what it is held on, if anything
+radiocli hold channel "FIRE RESCUE" DISPATCH      # stay on one channel   (writes)
+radiocli hold next                                # the channel after it  (writes)
+radiocli hold department "FIRE RESCUE"            # scan only this        (writes)
+radiocli scan                                     # scan everything again (writes)
+radiocli avoid                                    # what is being skipped
+radiocli avoid channel "FIRE RESCUE" DISPATCH     # skip until a restart  (writes)
+radiocli avoid channel "FIRE RESCUE" DISPATCH --off    # stop skipping it (writes)
+```
+
+A held channel stops the scan. A held department or system keeps it going inside
+that one. `scan` releases either.
+
+`--permanent` skips something until you undo it. Nothing on the scanner's screen
+says so, and `radiocli avoid` is where to look when a channel has gone quiet.
+
 ## Hearing it, and keeping what it hears
 
 The USB cable carries commands, not sound. To hear the scanner on the computer,
@@ -358,7 +377,10 @@ radiocli volume                                   # current level
 radiocli volume set 8                             # 0 to 15               (writes)
 radiocli clock                                    # date and time
 radiocli clock sync                               # match this computer   (writes)
+radiocli power off --yes                          # turn it off           (writes)
 ```
+
+After `power off`, only the button on the scanner turns it on again.
 
 ## Driving it by hand
 
