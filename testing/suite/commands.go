@@ -110,6 +110,19 @@ var All = [][]string{
 	{"menu", "set"},
 	{"power"},
 	{"power", "off"},
+	{"quick-keys"},
+	{"quick-keys", "clear"},
+	{"quick-keys", "forget"},
+	{"quick-keys", "load"},
+	{"quick-keys", "off"},
+	{"quick-keys", "on"},
+	{"quick-keys", "only"},
+	{"quick-keys", "save"},
+	{"quick-keys", "saved"},
+	{"quick-keys", "search"},
+	{"quick-keys", "set"},
+	{"quick-keys", "startup"},
+	{"quick-keys", "toggle"},
 	{"receiving"},
 	{"scan"},
 	{"scanning"},
@@ -139,11 +152,12 @@ var All = [][]string{
 	{"weather", "stop"},
 }
 
-// index is All, joined and keyed for lookup, built once.
-var index = func() map[string]bool {
-	m := make(map[string]bool, len(All))
+// index is All, keyed by the words a test function's name splits into. A hyphen
+// cannot be in a Go name, so "quick-keys on" is found under "quick keys on".
+var index = func() map[string][]string {
+	m := make(map[string][]string, len(All))
 	for _, c := range All {
-		m[strings.Join(c, " ")] = true
+		m[strings.ReplaceAll(strings.Join(c, " "), "-", " ")] = c
 	}
 	return m
 }()
@@ -155,7 +169,7 @@ var index = func() map[string]bool {
 // more than one function. So TestChannelsNew is the "channels new" command,
 // TestChannelsNew_SimilarNames is that command again, and TestRadiocli_Help is
 // the root command itself, which is where the tests that belong to no one
-// command live.
+// command live. A hyphen is left out, so TestQuickKeysOn is "quick-keys on".
 //
 // The command is looked up rather than guessed, because nothing in the name
 // says where the command stops: "channels new" is two words and
@@ -176,11 +190,8 @@ func Split(function string) (path []string, variant string, ok bool) {
 		return nil, variant, true
 	}
 
-	path = strings.Fields(strings.ToLower(Words(command)))
-	if !index[strings.Join(path, " ")] {
-		return nil, variant, false
-	}
-	return path, variant, true
+	path, ok = index[strings.ToLower(Words(command))]
+	return path, variant, ok
 }
 
 // Words splits a name written in Go's style into the words it is made of.

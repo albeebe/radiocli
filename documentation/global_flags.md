@@ -222,7 +222,8 @@ This flag affects the commands that press keys: [`key`](commands/key.md),
 `rename` on [`channels`](commands/channels.md) and
 [`sites`](commands/sites.md), [`scanning`](commands/scanning.md), which holds the
 scanner and turns the knob, `set` and `gps` on
-[`location`](commands/location.md), `mode` on
+[`location`](commands/location.md), `set`, `clear`, `startup` and `search` on
+[`quick-keys`](commands/quick-keys.md), `mode` on
 [`display`](commands/display.md), and
 [`colors`](commands/colors.md), which presses several hundred keys to read one
 layout and so feels the pace more than anything else here. The
@@ -382,6 +383,7 @@ Interrupting a command with Ctrl-C exits with status `1` and prints nothing.
 - [`sites`](commands/sites.md) — list the sites of a trunked system, and the pool of frequencies each holds.
 - [`menu`](commands/menu.md) — report the menu the scanner is showing, and move around it.
 - [`power`](commands/power.md): turn the scanner off.
+- [`quick-keys`](commands/quick-keys.md): show, assign and switch the numbers that turn parts of the memory on and off.
 - [`scan`](commands/scan.md) — leave the menus and return the scanner to scanning.
 - [`scanning`](commands/scanning.md) — report what the scanner is working through right now.
 - [`screen`](commands/screen.md) — report the scanner's display as text.

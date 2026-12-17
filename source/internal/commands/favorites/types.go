@@ -4,6 +4,8 @@
 
 package favorites
 
+import "github.com/albeebe/radiocli/internal/catalog"
+
 // deleteEntry is the entry on a favorites list's own menu that removes it. It
 // sits directly after Rename, which is why nothing here counts positions.
 const deleteEntry = "Delete"
@@ -33,3 +35,13 @@ const (
 	stateOn  = ":On"
 	stateOff = ":Off"
 )
+
+// listing is one favorites list as this command reports it.
+type listing struct {
+	catalog.FavoritesList
+
+	// QuickKeyOff reports whether the list's quick key is switched off, which has
+	// the scanner skip the list however Monitored reads. It is left out when the
+	// key is on, when there is none, and when the scanner would not say.
+	QuickKeyOff bool `json:"quickKeyOff,omitempty"`
+}

@@ -861,11 +861,14 @@ Checked on 1.00.37, 2026-12-16:
 
 ## Quick keys
 
+*Measured 2026-12-16 on firmware 1.00.37.*
+
 ```
-->  FQK                              read favorites list quick keys
-->  FQK,<s0>, ... ,<s99>             write them
-->  SQK,<list key>                   read a system's
-->  DQK,<list key>,<system key>      read a department's
+->  FQK                                              read favorites list quick keys
+<-  FQK,<s0>, ... ,<s99>
+->  FQK,<s0>, ... ,<s99>                             write them
+->  SQK,<list key>[,<s0>, ... ,<s99>]                the systems in one list
+->  DQK,<list key>,<system key>[,<s0>, ... ,<s99>]   the departments and sites in one system
 ```
 
 Each of the hundred status values is one of:
@@ -876,8 +879,37 @@ Each of the hundred status values is one of:
 | `1` | It exists and is disabled |
 | `2` | It exists and is enabled |
 
-Writing `0` is ignored, so a write cannot delete a quick key, only enable or
-disable one.
+**The reply does not echo the keys that were asked for.** `SQK,5` and `DQK,5,1`
+answer with a hundred values and nothing before them. Skipping one or two fields
+to get past an echo reads every key as its neighbor.
+
+**These switch keys and do not assign them.** Assigning is done in the menus. See
+[menu-tree.md](menu-tree.md#set-quick-key). Writing `0` leaves a key alone, and
+writing `2` to a key nothing has is answered `OK` and does nothing. So is `3`. A
+write has to carry exactly a hundred values: 99 and 101 are both `ERR`.
+
+A write that changes `FQK` or `SQK` takes about 0.75 seconds to answer. `DQK`
+takes about 0.01.
+
+| Asked | Answer |
+| ----- | ------ |
+| A list or system key nothing has, `100`, or `abc` | A hundred zeros |
+| `SQK` with no list key, `DQK` with only one key | `ERR` |
+| `SQK,-1` | `NG` |
+| Anything in a menu, in quick search, on the weather channels or in a custom search | `NG` |
+
+They are answered while scanning and while holding, and a held channel stays
+held. Switching off the system being held moves the hold to a different system.
+
+A key reads `0` unless its list is being scanned, everything above it has a key,
+and there is something in it to scan. It can still be switched while a key above
+it is off.
+
+Departments and sites in one system share one set of numbers, so one `DQK` value
+covers both. Systems in one list that share a number share the keys below it as
+well.
+
+`GLT,FL` goes on reporting `Monitor="On"` for a list whose key is off.
 
 ---
 

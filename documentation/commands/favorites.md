@@ -108,13 +108,34 @@ columns padded so they line up:
 | ------ | ----------- |
 | `NAME` | The list's name, as the scanner holds it. |
 | `SCANNED` | `yes` when the list is included while scanning, `no` when it is not. |
-| `QUICK KEY` | The quick key that switches this list, or `-` when none is assigned. |
+| `QUICK KEY` | The quick key that switches this list, or `-` when none is assigned. `(off)` after it means the key is switched off. |
 | `NUMBER TAG` | The number tag assigned to the list, or `-` when none is assigned. |
 
 A `+` in the first column marks a scan source built into the scanner rather
 than a list you created, and a footnote on stderr says so. There are two: the
 full RadioReference database, and Search with Scan. They appear here because
 whether they are scanned is the same question being asked of every other row.
+
+`SCANNED` says whether the scanner is set to scan the list, and stays `yes` while
+the list's quick key is off. The scanner skips a list whose key is off, so the
+key is marked and a note on stderr says how to switch it back on with
+[`quick-keys`](quick-keys.md):
+
+```
+   NAME                       SCANNED  QUICK KEY  NUMBER TAG
++  Full Database              no       -          -
++  Search with Scan           no       -          -
+   GREENDALE                  yes      5 (off)    -
+   GREEN BANK                 yes      7          -
+
+(off) its quick key is switched off, so the scanner skips it: run "radiocli quick-keys on" with the key to scan it again
+
++ built into the scanner, not a list you created
+```
+
+The scanner does not say how its keys are switched while it is in a menu, on the
+weather channels or searching. The lists are still printed then, with nothing
+marked.
 
 `SCANNED` reads `yes` and `no` rather than the scanner's own `On` and `Off`,
 which read as though the list itself were switched off rather than included in
@@ -133,6 +154,7 @@ order the scanner reports them:
 | `index` | string | How the scanner names this list internally. A string rather than a number, because the built-in sources use reserved values far outside the range of an ordinary list. |
 | `monitored` | boolean | Whether the list is included while scanning. |
 | `quickKey` | string | The quick key assigned, absent when none is. |
+| `quickKeyOff` | boolean | `true` when the list is scanned and its quick key is switched off. Absent otherwise, including when the scanner would not say. |
 | `numberTag` | string | The number tag assigned, absent when none is. |
 | `builtIn` | boolean | True for the scanner's own scan sources, false for a list you created. |
 

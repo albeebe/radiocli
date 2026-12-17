@@ -69,8 +69,7 @@ func (s *Scanner) DepartmentQuickKeys(ctx context.Context, favoritesKey, systemK
 		return nil, err
 	}
 
-	// The reply repeats the favorites and system key before the states.
-	return parseQuickKeys("DQK", value, 2)
+	return parseQuickKeys("DQK", value)
 }
 
 // FavoriteQuickKeys returns the state of the hundred favorites list quick
@@ -87,7 +86,7 @@ func (s *Scanner) FavoriteQuickKeys(ctx context.Context) ([]QuickKeyState, error
 	if err != nil {
 		return nil, err
 	}
-	return parseQuickKeys("FQK", value, 0)
+	return parseQuickKeys("FQK", value)
 }
 
 // Location returns the position the scanner is working from, and the radius it
@@ -340,8 +339,7 @@ func (s *Scanner) SystemQuickKeys(ctx context.Context, favoritesKey int) ([]Quic
 		return nil, err
 	}
 
-	// The reply repeats the favorites and system key before the states.
-	return parseQuickKeys("SQK", value, 2)
+	return parseQuickKeys("SQK", value)
 }
 
 // formatQuickKeys renders quick key states for sending.
@@ -359,26 +357,30 @@ func formatQuickKeys(states []QuickKeyState) string {
 	return strings.Join(parts, ",")
 }
 
-// parseQuickKeys reads a run of quick key states, skipping the echoed key
-// numbers some of these replies begin with.
+// parseQuickKeys reads the hundred quick key states a reply carries.
+//
+// The states are the whole of the reply. The specification can be read as
+// saying the list and system key come back ahead of them, and they do not: an
+// SDS150 answers SQK and DQK with a hundred values exactly as it answers FQK.
+// The count is checked because a reply that did carry something extra would
+// otherwise number every key wrongly without a word.
 //
 // Parameters:
 //   - command: the command being answered, for the error message
 //   - value: the reply to read
-//   - skip: how many echoed fields precede the states
 //
 // Returns:
-//   - the quick key states the reply carries, in the order it gives them
-//   - error if the reply is too short to hold any states, or a state is not a
+//   - the quick key states the reply carries, indexed by key number
+//   - error if the reply does not hold one state per key, or a state is not a
 //     number
-func parseQuickKeys(command, value string, skip int) ([]QuickKeyState, error) {
+func parseQuickKeys(command, value string) ([]QuickKeyState, error) {
 	parts := strings.Split(value, ",")
-	if len(parts) <= skip {
-		return nil, errShortResponse(command, len(parts), skip+1, "quick key states")
+	if len(parts) != QuickKeyCount {
+		return nil, fmt.Errorf("response to %q has %d quick key states, want %d", command, len(parts), QuickKeyCount)
 	}
 
-	states := make([]QuickKeyState, 0, len(parts)-skip)
-	for _, p := range parts[skip:] {
+	states := make([]QuickKeyState, 0, QuickKeyCount)
+	for _, p := range parts {
 		n, err := atoi(command, "quick key state", p)
 		if err != nil {
 			return nil, err

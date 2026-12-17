@@ -423,9 +423,15 @@ const (
 	PaceTurbo Pace = "turbo"
 )
 
+// QuickKeyCount is how many quick keys there are at each level, numbered from 0.
+const QuickKeyCount = 100
+
 // The states a quick key can be in.
 const (
-	// QuickKeyAbsent means no entry is assigned to the key.
+	// QuickKeyAbsent means nothing the scanner is using is assigned to the key.
+	// That covers an entry in a list that is not being scanned, one whose parent
+	// has no key, and one with nothing in it to scan. Writing this state leaves
+	// the key as it is.
 	QuickKeyAbsent QuickKeyState = 0
 
 	// QuickKeyDisabled means an entry is assigned but will not be scanned.
@@ -993,6 +999,10 @@ type MenuInput struct {
 type MenuItem struct {
 	Name  string `xml:"Name,attr" json:"name"`   // The entry as the screen labels it
 	Index string `xml:"Index,attr" json:"index"` // The scanner's own index for the entry, which is not its position
+
+	// Value is the setting the entry holds, such as "On", on the menus whose
+	// rows are settings rather than places to go. It is empty on the rest.
+	Value string `xml:"Value,attr" json:"value,omitempty"`
 }
 
 // MonitorList is the favorites list or database the scanner is working
