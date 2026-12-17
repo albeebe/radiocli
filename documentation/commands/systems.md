@@ -12,6 +12,11 @@ is reported with its name, its type, whether the scanner is scanning it, and
 the index that names it in turn. Run [`departments`](departments.md) with that
 index to go one level further down.
 
+The scanner says what is in a favorites list only while it is scanning that
+list. For any other it answers with nothing, so run
+[`favorites scan`](favorites.md) with every list you want scanned, this one
+included, before running this.
+
 The list to look inside can be named by its index, which
 [`favorites`](favorites.md) reports under `-o json`, or by its name, which is
 easier to type and costs one extra exchange with the scanner. The command reads
@@ -131,8 +136,15 @@ $ radiocli systems 2 -o json
 A favorites list that holds nothing:
 
 ```
-$ radiocli systems "Quick Save Favorites List"
+$ radiocli systems "GREENDALE"
 That favorites list holds no systems.
+```
+
+A favorites list that is not being scanned, whatever it holds:
+
+```
+$ radiocli systems "GREENDALE"
+The list "GREENDALE" is not being scanned, and the scanner does not say what is in a list until it is. Include it with "radiocli favorites scan", then try again.
 ```
 
 ## `systems goto`
@@ -234,7 +246,7 @@ leaves the scanner exactly as it was.
 
 ## Output
 
-The table goes to stdout. The empty-list message goes to stderr, as do debug
+The table goes to stdout. The reason there is nothing to show goes to stderr, as do debug
 logs from `--verbose`. Redirecting stderr leaves stdout holding the table
 alone.
 
@@ -258,9 +270,9 @@ GREENDALE ST  Conventional  yes      -          -
 whether a system is *avoided*, and a table of double negatives is hard to read,
 so this reports whether it will be heard.
 
-When the favorites list holds no systems, stdout is empty and stderr says so.
-The command exits `0`, because an empty list is a complete answer to what is
-inside it.
+When there are no systems to show, stderr says whether the list holds none or is
+not being scanned. Under `--output text` stdout is empty, and under
+`--output json` it holds `[]`. The command exits `0` in both cases.
 
 Under `--output json`, stdout holds an array of objects, one per system, in the
 order the scanner reports them:

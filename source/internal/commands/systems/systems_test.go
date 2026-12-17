@@ -385,43 +385,34 @@ func Test_newRename(t *testing.T) {
 
 // Test_confirm tests the confirm function with 100% coverage.
 //
-// Coverage: 100% (4 test cases covering all branches)
+// Coverage: 100% (3 test cases covering all branches)
 //
 // Test cases:
-//   - ByName: a list named by name was already looked up, so nothing is asked
 //   - ReadError: a failed read of the favorites lists is reported
-//   - Exists: an index a list carries is accepted
+//   - Exists: the list carrying the index is returned
 //   - Missing: an index no list carries is reported with the alternatives
 func Test_confirm(t *testing.T) {
-	// Verify that a list named by name costs no extra exchange
-	t.Run("ByName", func(t *testing.T) {
-		conn := &stubConn{}
-
-		if err := confirm(context.Background(), device.New(conn), "HOME", "1"); err != nil {
-			t.Fatalf("expected no error, got: %v", err)
-		}
-		if len(conn.sent) != 0 {
-			t.Errorf("expected nothing to be sent, got: %v", conn.sent)
-		}
-	})
-
 	// Verify that a failed read of the favorites lists is reported
 	t.Run("ReadError", func(t *testing.T) {
 		conn := &stubConn{fail: map[string]error{"GLT,FL": errors.New("the port is gone")}}
 
-		if err := confirm(context.Background(), device.New(conn), "1", "1"); err == nil {
+		if _, err := confirm(context.Background(), device.New(conn), "1"); err == nil {
 			t.Error("expected an error when the lists cannot be read, got none")
 		}
 	})
 
-	// Verify that an index the scanner really has is accepted
+	// Verify that the list is returned, with whether it is scanned
 	t.Run("Exists", func(t *testing.T) {
 		conn := &stubConn{docs: map[string][]string{
-			"GLT,FL": {`<GLT><FL Name="HOME" Index="1"/></GLT>`},
+			"GLT,FL": {`<GLT><FL Name="HOME" Index="1" Monitor="On"/></GLT>`},
 		}}
 
-		if err := confirm(context.Background(), device.New(conn), "1", "1"); err != nil {
-			t.Errorf("expected no error, got: %v", err)
+		list, err := confirm(context.Background(), device.New(conn), "1")
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		if list.Name != "HOME" || !list.Monitored {
+			t.Errorf("expected HOME, scanned, got: %+v", list)
 		}
 	})
 
@@ -431,7 +422,7 @@ func Test_confirm(t *testing.T) {
 			"GLT,FL": {`<GLT><FL Name="HOME" Index="2"/></GLT>`},
 		}}
 
-		err := confirm(context.Background(), device.New(conn), "1", "1")
+		_, err := confirm(context.Background(), device.New(conn), "1")
 		if err == nil {
 			t.Fatal("expected an error when no list has that index, got none")
 		}
@@ -517,30 +508,12 @@ func Test_names(t *testing.T) {
 
 // Test_renderSystems tests the renderSystems function with 100% coverage.
 //
-// Coverage: 100% (3 test cases covering all branches)
+// Coverage: 100% (2 test cases covering all branches)
 //
 // Test cases:
-//   - Empty: a list holding no systems is reported as an answer
 //   - Table: the systems are written as an aligned table
 //   - FlushError: a failed write is reported
 func Test_renderSystems(t *testing.T) {
-	// Verify that a list holding nothing is explained rather than failed
-	t.Run("Empty", func(t *testing.T) {
-		app := appcontext.New()
-		out, notes := &bytes.Buffer{}, &bytes.Buffer{}
-		app.Stdout, app.Stderr = out, notes
-
-		if err := renderSystems(app, nil); err != nil {
-			t.Fatalf("expected no error, got: %v", err)
-		}
-		if !strings.Contains(notes.String(), "no systems") {
-			t.Errorf("expected a note about a list holding nothing, got: %q", notes.String())
-		}
-		if out.String() != "" {
-			t.Errorf("expected nothing on the output, got: %q", out.String())
-		}
-	})
-
 	// Verify that the table carries the name, type, whether it is scanned, and the keys
 	t.Run("Table", func(t *testing.T) {
 		app := appcontext.New()
@@ -583,13 +556,15 @@ func Test_renderSystems(t *testing.T) {
 
 // Test_run tests the run function with 100% coverage.
 //
-// Coverage: 100% (9 test cases covering all branches)
+// Coverage: 100% (11 test cases covering all branches)
 //
 // Test cases:
 //   - DeviceError: a scanner that was never named is reported
 //   - ResolveError: a name no favorites list carries is reported
 //   - ReadError: a failed read of the systems is reported
 //   - EmptyList: a list that exists and holds nothing is reported as that
+//   - UnscannedList: a list that is not scanned is not called empty
+//   - UnscannedListJSON: the reason reaches stderr beside the empty array
 //   - MissingList: an index no list carries is told apart from an empty one
 //   - JSON: the systems are encoded when JSON was asked for
 //   - Text: the systems are written as a table otherwise
@@ -639,7 +614,7 @@ func Test_run(t *testing.T) {
 	t.Run("EmptyList", func(t *testing.T) {
 		app, _, notes := appWith(&stubConn{docs: map[string][]string{
 			"GLT,SYS,1": {`<GLT></GLT>`},
-			"GLT,FL":    {`<GLT><FL Name="HOME" Index="1"/></GLT>`},
+			"GLT,FL":    {`<GLT><FL Name="HOME" Index="1" Monitor="On"/></GLT>`},
 		}})
 
 		if err := run(context.Background(), app, "1"); err != nil {
@@ -647,6 +622,42 @@ func Test_run(t *testing.T) {
 		}
 		if !strings.Contains(notes.String(), "holds no systems") {
 			t.Errorf("expected a note that the list holds nothing, got: %q", notes.String())
+		}
+	})
+
+	unscanned := &stubConn{docs: map[string][]string{
+		"GLT,SYS,1": {`<GLT></GLT>`},
+		"GLT,FL":    {`<GLT><FL Name="HOME" Index="1" Monitor="Off"/></GLT>`},
+	}}
+
+	// Verify that a list the scanner will not describe is not reported as empty
+	t.Run("UnscannedList", func(t *testing.T) {
+		app, out, notes := appWith(unscanned)
+
+		if err := run(context.Background(), app, "HOME"); err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		if !strings.Contains(notes.String(), `"HOME" is not being scanned`) || strings.Contains(notes.String(), "holds no") {
+			t.Errorf("expected a note that the list is not scanned, got: %q", notes.String())
+		}
+		if out.String() != "" {
+			t.Errorf("expected nothing on the output, got: %q", out.String())
+		}
+	})
+
+	// Verify that JSON output keeps its empty array and still gives the reason
+	t.Run("UnscannedListJSON", func(t *testing.T) {
+		app, out, notes := appWith(unscanned)
+		app.Config.Output = appcontext.OutputJSON
+
+		if err := run(context.Background(), app, "1"); err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		if strings.TrimSpace(out.String()) != "[]" {
+			t.Errorf("expected an empty array, got: %q", out.String())
+		}
+		if !strings.Contains(notes.String(), "is not being scanned") {
+			t.Errorf("expected a note that the list is not scanned, got: %q", notes.String())
 		}
 	})
 

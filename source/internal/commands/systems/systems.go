@@ -43,6 +43,8 @@ func New(app *appcontext.App) *cobra.Command {
 			"The list may be named by its index, as reported by \"radiocli favorites\", or\n" +
 			"by its name. A name costs one extra exchange with the scanner, because the\n" +
 			"favorites lists have to be read to find which index it refers to.\n\n" +
+			"The list has to be one the scanner is scanning. It does not say what is in any\n" +
+			"other, so include the list with \"radiocli favorites scan\" first.\n\n" +
 			"The built-in scan sources are refused, by either name or index. Asking the\n" +
 			"full database for its systems locks the scanner up until it is power cycled.\n" +
 			"Use \"radiocli scanning systems\" to read the database instead.",
@@ -184,36 +186,46 @@ func newRename(app *appcontext.App) *cobra.Command {
 	}
 }
 
-// confirm reports a favorites list that does not exist, for the case where an
-// empty answer might mean either that or a list holding nothing.
+// confirm looks up the favorites list an empty answer came from.
+//
+// The scanner gives the same empty answer for three different reasons: the list
+// holds nothing, it is not being scanned, or no list has that index. Its entry
+// among the favorites lists is what tells them apart.
 //
 // Parameters:
 //   - ctx: context for cancellation and timeouts
 //   - client: the scanner to read the favorites lists from
-//   - list: the favorites list as it was named on the command line
-//   - index: the index that naming resolved to
+//   - index: the index of the list that answered with nothing
 //
 // Returns:
-//   - error if the favorites lists cannot be read, or if no list has that
-//     index, and nil when the list exists and simply holds nothing
-func confirm(ctx context.Context, client *device.Scanner, list, index string) error {
-	// A name was already looked up to get here, so the list is known to exist
-	// and the empty answer means it holds nothing.
-	if !catalog.IsIndex(list) {
-		return nil
-	}
-
+//   - the list with that index
+//   - error if the favorites lists cannot be read, or if no list has that index
+func confirm(ctx context.Context, client *device.Scanner, index string) (catalog.FavoritesList, error) {
 	lists, err := navigate.ReadFavorites(ctx, client)
 	if err != nil {
-		return err
+		return catalog.FavoritesList{}, err
 	}
 
 	for _, l := range lists {
 		if l.Index == index {
-			return nil
+			return l, nil
 		}
 	}
-	return fmt.Errorf("no favorites list has index %s: %s", index, names(lists))
+	return catalog.FavoritesList{}, fmt.Errorf("no favorites list has index %s: %s", index, names(lists))
+}
+
+// explainEmpty says on stderr why there are no systems to show.
+//
+// Parameters:
+//   - app: the application context holding the stream to write to
+//   - list: the list that answered with nothing
+func explainEmpty(app *appcontext.App, list catalog.FavoritesList) {
+	if !list.Monitored {
+		app.Notef("The list %q is not being scanned, and the scanner does not say what is in a list until it is. "+
+			"Include it with \"radiocli favorites scan\", then try again.\n", list.Name)
+		return
+	}
+	app.Notef("That favorites list holds no systems.\n")
 }
 
 // matchType turns what was typed into the entry the scanner offers, so that
@@ -256,9 +268,6 @@ func names(lists []catalog.FavoritesList) string {
 
 // renderSystems writes the listing as an aligned table.
 //
-// A favorites list holding no systems is a complete answer, not a failure, so
-// this returns nil and puts the explanation on stderr.
-//
 // Parameters:
 //   - app: the application context holding the streams to write to
 //   - found: the systems to renderSystems, in the order the scanner reports them
@@ -266,11 +275,6 @@ func names(lists []catalog.FavoritesList) string {
 // Returns:
 //   - error if the table cannot be written to the output stream
 func renderSystems(app *appcontext.App, found []catalog.System) error {
-	if len(found) == 0 {
-		app.Notef("That favorites list holds no systems.\n")
-		return nil
-	}
-
 	// Two spaces of padding, so columns stay apart even at their widest.
 	w := tabwriter.NewWriter(app.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tTYPE\tSCANNED\tQUICK KEY\tNUMBER TAG")
@@ -327,17 +331,22 @@ func run(ctx context.Context, app *appcontext.App, list string) error {
 		return err
 	}
 
-	// An index naming no list answers exactly as an empty list does, so the
-	// difference has to be settled by looking the index up. This is only worth
-	// an extra exchange when there is nothing to report anyway.
+	// An empty answer does not say why it is empty, so the list is looked up to
+	// find out. The reason goes to stderr in both formats, because a bare [] is
+	// as misleading as a wrong sentence.
 	if len(found) == 0 {
-		if err := confirm(ctx, client, list, index); err != nil {
+		empty, err := confirm(ctx, client, index)
+		if err != nil {
 			return err
 		}
+		explainEmpty(app, empty)
 	}
 
 	if app.Config.Output == appcontext.OutputJSON {
 		return render.JSON(app.Stdout, found)
+	}
+	if len(found) == 0 {
+		return nil
 	}
 
 	return renderSystems(app, found)
