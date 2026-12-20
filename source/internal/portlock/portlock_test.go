@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -426,6 +427,9 @@ func TestSockets(t *testing.T) {
 	// Verify that a directory which is there and cannot be read is an error,
 	// since the answer would otherwise be mistaken for none.
 	t.Run("Unreadable", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows says a file read as a directory is not there")
+		}
 		useTempDir(t)
 		touch(t, SocketDir())
 

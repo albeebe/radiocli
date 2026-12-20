@@ -14,6 +14,12 @@ import (
 	"time"
 )
 
+// windowsRefused is the number Windows gives when nothing is listening on a
+// socket, WSAECONNREFUSED. Go's syscall.ECONNREFUSED is a different number there,
+// so comparing with that alone takes an abandoned socket for a failed search. No
+// other system uses a number this high.
+const windowsRefused = syscall.Errno(10061)
+
 // Daemons reports every daemon running for the account behind this process,
 // whichever scanners they hold.
 //
@@ -39,7 +45,7 @@ func Daemons() ([]Daemon, error) {
 		switch {
 		case err == nil:
 			found = append(found, d)
-		case errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, os.ErrNotExist):
+		case errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, windowsRefused), errors.Is(err, os.ErrNotExist):
 			// Left behind by a daemon that was killed, or removed by one that
 			// stopped since the directory was read. Neither is running.
 		default:

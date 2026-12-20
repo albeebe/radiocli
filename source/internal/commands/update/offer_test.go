@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -224,6 +225,9 @@ func TestOffer(t *testing.T) {
 
 	// Verify that nobody is asked for a password without seeing what it is for
 	t.Run("NeedsSudo", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("the offer is never made on Windows, which has no sudo")
+		}
 		o := newOffering(t, "y\n\n")
 		pretendUnwritable(t)
 		pretendSudo(t, "/usr/bin/sudo", nil)

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -178,6 +179,9 @@ func TestImport(t *testing.T) {
 		}
 	})
 	t.Run("NoRoom", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("a read only folder on Windows still takes new files")
+		}
 		if os.Geteuid() == 0 {
 			t.Skip("the superuser is not stopped by file permissions")
 		}
