@@ -124,7 +124,7 @@ DISPATCH      153.980000MHz  All
 | ------ | ----------- |
 | `NAME` | The channel's name, exactly as the scanner holds it. |
 | `RECEIVES` | The frequency in megahertz, or the talkgroup written `TGID:9051`, as the scanner writes either. `-` when the channel has neither. |
-| `TONE` | The tone or code the channel is set to open on, as the scanner writes it. `All` when it opens on any signal. `-` for a talkgroup, and for a channel read off the menus, as described in [Long departments](#long-departments). |
+| `TONE` | The tone or code the channel is set to, as the scanner writes it. `All` when it opens on any signal. Followed by `(locked out)` when the channel stays closed for that tone instead of waiting for it. `-` for a talkgroup, and for a channel read off the menus, as described in [Long departments](#long-departments). |
 
 Under `--output json`, stdout holds an array of objects, in the order the
 scanner lists them:
@@ -134,16 +134,28 @@ scanner lists them:
 | `name` | string | The channel's name. |
 | `frequency` | string | The frequency as the scanner writes it. Absent on a trunked channel. |
 | `talkgroup` | string | The talkgroup as the scanner writes it. Absent on a conventional channel. |
-| `tone` | string | The tone or code the channel is set to open on, as the scanner writes it. `All` when it opens on any signal. Absent on a trunked channel, and when the channel was read off the menus. |
+| `tone` | string | The tone or code the channel is set to, as the scanner writes it. `All` when it opens on any signal. Absent on a trunked channel, and when the channel was read off the menus. |
+| `toneLockedOut` | boolean | `true` when the channel stays closed for `tone` instead of waiting for it. Absent otherwise. |
 
-**The tone is the setting, not what is on the air.** It covers CTCSS, DCS, P25
-NAC, DMR color code, and NXDN RAN and area. Only `All` has been seen in this
-listing so far. Elsewhere the same scanner writes a tone as `CTCSS 136.5Hz` and a
-NAC as `NAC 293h`. The spelling of the others here is unverified.
+**The tone is the setting, not what is on the air.** The values are written as
+the scanner writes them:
 
-The scanner also reports an `Off` or `On` setting beside the tone, named `SAL`,
-which this command does not show. Its name suggests that `On` locks the tone out
-rather than waiting for it, which is unverified.
+| Value | Meaning |
+| ----- | ------- |
+| `All` | Opens on any signal. |
+| `CTCSS 100.0Hz` | Set to one CTCSS tone. |
+| `DCS 023` | Set to one DCS code. |
+| `NAC 293h` | Set to one P25 NAC, in hexadecimal. |
+| `Tone Search` | Analog only, searching for the CTCSS or DCS in use. |
+| `NAC Search` | Digital only, searching for the code in use. |
+
+A channel can also be set to a DMR color code, NXDN RAN or IDAS area. The scanner
+refuses those without a paid upgrade, so how they are written is unverified.
+
+**A locked out tone is the opposite of a required one.** The scanner's `Set
+Lockout` menu picks a tone the channel stays closed for. The scanner writes the
+tone the same way for both, so the table marks it, as `DCS 023 (locked out)`, and
+the JSON carries `toneLockedOut`.
 
 **The table puts them in one column and the JSON keeps them apart** on purpose.
 A person reading a department wants one answer to "what does this receive", and

@@ -636,10 +636,22 @@ A conventional frequency, read off an SDS150 on 2026-12-20:
        SAS="All" SAL="Off" SvcType="Custom 1" N_Tag="None" />
 ```
 
-`SAS` is the tone the channel is set to open on, and `All` is any signal.
-`SAL` is `Off` or `On`. The specification does not say what it means, and the
-name suggests a lockout of that tone. Only `All` and `Off` have been seen here.
-`TGID` rows carry neither.
+`SAS` is the tone the channel is set to, and `SAL` says whether it is locked out
+instead of required. Each was set through the channel's `Set Audio Type` menu and
+read back:
+
+| Set on the scanner | `SAS` | `SAL` |
+| ------------------ | ----- | ----- |
+| All | `All` | `Off` |
+| Analog Only, Search | `Tone Search` | `Off` |
+| Analog Only, CTCSS | `CTCSS 100.0Hz` | `Off` |
+| Analog Only, DCS | `DCS 023` | `Off` |
+| Analog Only, Set Lockout, CTCSS | `CTCSS 100.0Hz` | `On` |
+| Analog Only, Set Lockout, DCS | `DCS 023` | `On` |
+| Digital Only, Search | `NAC Search` | `Off` |
+| Digital Only, Set P25 NAC | `NAC 293h` | `Off` |
+
+The specification lists neither attribute for `TGID` rows.
 
 The sub-audio setting covers CTCSS, DCS, P25 NAC, DMR color code, NXDN RAN and
 area, depending on the system.

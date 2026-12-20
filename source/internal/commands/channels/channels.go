@@ -45,9 +45,10 @@ func New(app *appcontext.App) *cobra.Command {
 		Use:   "channels <department>",
 		Short: "List the channels in a department",
 		Long: "Channels lists the channels inside one department, with the frequency or\n" +
-			"talkgroup of each, and the tone or code each is set to open on.\n\n" +
-			"A tone of All means the channel opens on any signal. The tone is the channel's\n" +
-			"setting rather than what is being heard, and a talkgroup has none.\n\n" +
+			"talkgroup of each, and the tone or code each is set to.\n\n" +
+			"A tone of All means the channel opens on any signal. One marked (locked out)\n" +
+			"is a tone the channel stays closed for. The tone is the channel's setting\n" +
+			"rather than what is being heard, and a talkgroup has none.\n\n" +
 			"The scanner reports all of this without being stopped. If part of its answer\n" +
 			"goes missing, the channels are read off its menus instead, which takes a few\n" +
 			"seconds, stops the scanner scanning until it is done, and cannot read the\n" +
@@ -191,6 +192,22 @@ func (c channel) address() string {
 	return c.Frequency
 }
 
+// tone is the channel's tone for the table, marked when it is locked out.
+//
+// The mark matters because the two settings are opposites: one opens the
+// channel and the other keeps it closed, and the scanner writes the tone itself
+// the same way for both.
+//
+// Returns:
+//   - string holding the tone as the scanner writes it, followed by "(locked
+//     out)" when that is what it is, and empty when there is none
+func (c channel) tone() string {
+	if c.ToneLockedOut {
+		return c.Tone + " (locked out)"
+	}
+	return c.Tone
+}
+
 // ask reads a department's channels from the protocol, falling back to the
 // scanner's menus if it will not answer.
 //
@@ -230,10 +247,11 @@ func ask(ctx context.Context, client *device.Scanner, index string, namesOnly bo
 		found := make([]channel, 0, len(read))
 		for _, c := range read {
 			found = append(found, channel{
-				Name:      c.Name,
-				Frequency: strings.TrimSpace(c.Frequency),
-				Talkgroup: strings.TrimSpace(c.Talkgroup),
-				Tone:      strings.TrimSpace(c.Tone),
+				Name:          c.Name,
+				Frequency:     strings.TrimSpace(c.Frequency),
+				Talkgroup:     strings.TrimSpace(c.Talkgroup),
+				Tone:          strings.TrimSpace(c.Tone),
+				ToneLockedOut: c.ToneLockedOut,
 			})
 		}
 		return found, nil
@@ -601,7 +619,7 @@ func renderChannels(app *appcontext.App, found []channel, namesOnly bool) error 
 	} else {
 		fmt.Fprintln(w, "NAME\tRECEIVES\tTONE")
 		for _, c := range found {
-			fmt.Fprintf(w, "%s\t%s\t%s\n", c.Name, render.Dash(c.address()), render.Dash(c.Tone))
+			fmt.Fprintf(w, "%s\t%s\t%s\n", c.Name, render.Dash(c.address()), render.Dash(c.tone()))
 		}
 	}
 
@@ -643,7 +661,7 @@ func run(ctx context.Context, app *appcontext.App, want string, namesOnly bool) 
 	// than only hiding a column the text table would have drawn.
 	if namesOnly {
 		for i := range found {
-			found[i].Frequency, found[i].Talkgroup, found[i].Tone = "", "", ""
+			found[i] = channel{Name: found[i].Name}
 		}
 	}
 

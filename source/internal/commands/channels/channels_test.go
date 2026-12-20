@@ -407,6 +407,30 @@ func Test_channel_address(t *testing.T) {
 	})
 }
 
+// Test_channel_tone covers writing a channel's tone for the table.
+//
+// Coverage: 100% (2 test cases covering both branches)
+//
+// Test cases:
+//   - Required: a tone the channel waits for is written as the scanner has it
+//   - LockedOut: a tone the channel stays closed for is marked
+func Test_channel_tone(t *testing.T) {
+	// Verify a tone the channel waits for is left as the scanner writes it
+	t.Run("Required", func(t *testing.T) {
+		if got, want := (channel{Tone: "CTCSS 100.0Hz"}).tone(), "CTCSS 100.0Hz"; got != want {
+			t.Errorf("tone is %q, wanted %q", got, want)
+		}
+	})
+
+	// Verify a locked out tone does not read as one the channel waits for
+	t.Run("LockedOut", func(t *testing.T) {
+		got := channel{Tone: "DCS 023", ToneLockedOut: true}.tone()
+		if want := "DCS 023 (locked out)"; got != want {
+			t.Errorf("tone is %q, wanted %q", got, want)
+		}
+	})
+}
+
 // Test_ask covers reading a department's channels, however they can be reached.
 //
 // Coverage: 100% (4 test cases covering every branch)
@@ -421,7 +445,7 @@ func Test_ask(t *testing.T) {
 	// Verify a conventional department's frequencies are read in one exchange
 	t.Run("Frequencies", func(t *testing.T) {
 		r := &radio{docs: map[string]string{
-			"GLT,CFREQ,0": `<GLT><CFREQ Name="DISPATCH" Index="0" Freq=" 153.980 " SAS="CTCSS 103.5Hz" Avoid="Off"/></GLT>`,
+			"GLT,CFREQ,0": `<GLT><CFREQ Name="DISPATCH" Index="0" Freq=" 153.980 " SAS="CTCSS 103.5Hz" SAL="On" Avoid="Off"/></GLT>`,
 		}}
 		client := device.New(fakeConn{reply: r.reply})
 
@@ -429,7 +453,7 @@ func Test_ask(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ask: %v", err)
 		}
-		if len(found) != 1 || found[0].Frequency != "153.980" || found[0].Tone != "CTCSS 103.5Hz" {
+		if len(found) != 1 || found[0].Frequency != "153.980" || found[0].Tone != "CTCSS 103.5Hz" || !found[0].ToneLockedOut {
 			t.Errorf("ask read %+v, wanted the one channel, its frequency and its tone", found)
 		}
 	})

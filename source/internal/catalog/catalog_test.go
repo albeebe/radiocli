@@ -602,7 +602,7 @@ func TestFrequencies(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		doc := `<GLT>
 			<CFREQ Name="Test Channel" Index="30" Freq="146.5200" SAS="CTCSS 103.5Hz" SAL="Off" Avoid="Off"/>
-			<CFREQ Name="Avoided Channel" Index="31" Freq="147.0000" Avoid="On"/>
+			<CFREQ Name="Avoided Channel" Index="31" Freq="147.0000" SAS="DCS 023" SAL="On" Avoid="On"/>
 		</GLT>`
 
 		channels, err := Frequencies(doc)
@@ -621,6 +621,9 @@ func TestFrequencies(t *testing.T) {
 		}
 		if !channels[1].Avoided {
 			t.Errorf("expected the second channel to be avoided, got %+v", channels[1])
+		}
+		if channels[1].Tone != "DCS 023" || !channels[1].ToneLockedOut {
+			t.Errorf("expected the second channel to lock out DCS 023, got %+v", channels[1])
 		}
 	})
 

@@ -361,6 +361,15 @@ Alert, Set Avoid, Volume Offset, Delete Channel, New Channel. A talkgroup's has
 eleven: it has Edit TGID in place of Edit Frequency, and no Set Audio Type, Set
 Modulation or Set Attenuator.
 
+`Set Audio Type` is where a channel's tone is set. It offers `All`, `Digital Only`
+and `Analog  Only`, with two spaces in the last. `Analog  Only` opens `Set
+CTCSS/DCS`: `Search`, `CTCSS`, `DCS` and `Set Lockout`, which offers `CTCSS` and
+`DCS` again. `Digital Only` opens `Digital Code Option`: `Search`, `Set P25 NAC`,
+`Set DMR Color Code`, `Set NEXEDGE RAN` and `Set IDAS Area`. The last three answer
+`Upgrade required to monitor this option.` without the paid upgrade. Choosing a
+tone saves it and returns to the channel's menu. Measured on an SDS150 on
+2026-12-20.
+
 `Set Priority` there is a list of `On`, index 0, and `Off`, index 1, with the
 channel's setting in `Value`. `id: 4293173540` on both kinds of channel. `MSV`
 with the index saves it and returns to the channel's menu. Measured on an SDS150

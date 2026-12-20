@@ -469,12 +469,13 @@ func Frequencies(doc string) ([]Channel, error) {
 	channels := make([]Channel, 0, len(elements))
 	for _, e := range elements {
 		channels = append(channels, Channel{
-			Name:      e.Get("Name"),
-			Index:     e.Get("Index"),
-			Frequency: e.Get("Freq"),
-			Tone:      e.Get("SAS"),
-			Avoided:   !e.Is("Avoid", "Off"),
-			Avoid:     e.Get("Avoid"),
+			Name:          e.Get("Name"),
+			Index:         e.Get("Index"),
+			Frequency:     e.Get("Freq"),
+			Tone:          e.Get("SAS"),
+			ToneLockedOut: e.Is("SAL", "On"),
+			Avoided:       !e.Is("Avoid", "Off"),
+			Avoid:         e.Get("Avoid"),
 		})
 	}
 	return channels, err
