@@ -19,7 +19,8 @@ import (
 )
 
 // clockConn is a device.Conn that answers the clock commands with canned
-// replies, so the commands can be driven with no scanner attached.
+// replies, so the commands can be driven with no scanner attached. The menus
+// it is walked through come from the screens it is given.
 //
 // The write and the two reads are answered separately, because apply reads the
 // scanner, writes it, and then reads it back, and each of those three has to be
@@ -41,6 +42,21 @@ type clockConn struct {
 	// n counts the DTM queries, so that a read back can differ from the read
 	// that came before the write.
 	n int
+
+	// screens are the rows the display highlights, taken in order each time it
+	// is read. The last one is repeated once they run out.
+	screens []string
+
+	// blank leaves the last screen with nothing highlighted.
+	blank bool
+
+	// menuErr is what opening a menu reports, and leaveErr what asking the
+	// scanner where it is reports, which is how leaving the menus fails.
+	menuErr  error
+	leaveErr error
+
+	// sent records every command, so a test can tell what was written.
+	sent []string
 }
 
 // Info describes the connected scanner.
@@ -48,6 +64,23 @@ func (c *clockConn) Info() device.Info { return device.Info{} }
 
 // Execute answers the clock write and the clock query separately.
 func (c *clockConn) Execute(ctx context.Context, command string) (string, error) {
+	c.sent = append(c.sent, command)
+
+	switch {
+	case command == "STS":
+		screen := c.screens[0]
+		if len(c.screens) > 1 {
+			c.screens = c.screens[1:]
+		} else if c.blank {
+			return "0," + screen + ",", nil
+		}
+		return "0," + screen + ",*", nil
+	case strings.HasPrefix(command, "MNU,"):
+		return "", c.menuErr
+	case !strings.HasPrefix(command, "DTM"):
+		return "", nil
+	}
+
 	if strings.HasPrefix(command, "DTM,") {
 		return c.setReply, c.setErr
 	}
@@ -65,9 +98,23 @@ func (c *clockConn) Execute(ctx context.Context, command string) (string, error)
 	return c.reads[i], err
 }
 
-// ExecuteXML answers as the plain query does, since nothing here reads XML.
+// ExecuteXML answers that the scanner is scanning and in no menu.
 func (c *clockConn) ExecuteXML(ctx context.Context, command string) (string, error) {
-	return c.Execute(ctx, command)
+	c.sent = append(c.sent, command)
+	if strings.HasPrefix(command, "GSI") {
+		return `<ScannerInfo Mode="Scan Mode" V_Screen="conventional_scan"/>`, c.leaveErr
+	}
+	return `<MSI MenuType="TypeError"/>`, nil
+}
+
+// wrote finds the clock write among what was sent.
+func (c *clockConn) wrote() string {
+	for _, command := range c.sent {
+		if strings.HasPrefix(command, "DTM,") {
+			return command
+		}
+	}
+	return ""
 }
 
 // Send reports nothing, since nothing here writes without reading.
@@ -85,15 +132,33 @@ func (failWriter) Write(p []byte) (int, error) {
 	return 0, errors.New("the output stream closed")
 }
 
+// at puts this computer in a place and at a time for the length of a test.
+//
+// Parameters:
+//   - t: the test to restore the clock after
+//   - place: the zone, as the time zone database names it
+//   - when: the moment the computer's clock reads
+func at(t *testing.T, place string, when time.Time) {
+	t.Helper()
+
+	zone, err := time.LoadLocation(place)
+	if err != nil {
+		t.Fatalf("loading the zone: %v", err)
+	}
+	was := now
+	now = func() time.Time { return when.In(zone) }
+	t.Cleanup(func() { now = was })
+}
+
 // TestNew covers the command New builds, including the closure it hands cobra.
 //
 // Coverage: 100% (2 test cases covering both of the function's paths)
 //
 // Test cases:
-//   - Wiring: the command is named and carries both subcommands
+//   - Wiring: the command is named and carries its subcommands
 //   - Runs: executing the command reports the clock it was given
 func TestNew(t *testing.T) {
-	// Verify the command is named and carries the two subcommands that write
+	// Verify the command is named and carries its subcommands
 	t.Run("Wiring", func(t *testing.T) {
 		cmd := New(appcontext.New())
 
@@ -108,8 +173,8 @@ func TestNew(t *testing.T) {
 		for _, sub := range cmd.Commands() {
 			found[sub.Name()] = true
 		}
-		if !found["set"] || !found["sync"] {
-			t.Errorf("the subcommands are %v, wanted set and sync", found)
+		if !found["set"] || !found["sync"] || !found["zone"] {
+			t.Errorf("the subcommands are %v, wanted set, sync and zone", found)
 		}
 	})
 
@@ -245,7 +310,11 @@ func Test_newSync(t *testing.T) {
 		out := &bytes.Buffer{}
 		app.Stdout = out
 		app.Stderr = &bytes.Buffer{}
-		app.SetDevice(device.New(&clockConn{reads: []string{"0,2026,08,02,14,30,00,1"}}))
+		at(t, "America/New_York", time.Date(2026, 8, 2, 14, 30, 0, 0, time.UTC))
+		app.SetDevice(device.New(&clockConn{
+			reads:   []string{"1,2026,08,02,14,30,00,1"},
+			screens: []string{clockEntry, zoneSetting, "- 5.0 H"},
+		}))
 
 		cmd := newSync(app)
 		cmd.SetArgs([]string{})
@@ -273,7 +342,7 @@ func Test_addDSTFlag(t *testing.T) {
 		var dst bool
 		cmd := &cobra.Command{Use: "example"}
 
-		addDSTFlag(cmd, &dst)
+		addDSTFlag(cmd, &dst, "leave it")
 
 		f := cmd.Flags().Lookup("dst")
 		if f == nil {
@@ -652,27 +721,49 @@ func Test_missing(t *testing.T) {
 	})
 }
 
-// Test_nearHour covers telling a daylight saving hour from ordinary drift.
+// Test_noteDaylight covers warning about a flag this computer disagrees with.
 //
-// Coverage: 100% (2 test cases covering both outcomes)
+// Coverage: 100% (4 test cases covering every branch)
 //
 // Test cases:
-//   - Near: a gap within a couple of minutes of the hour
-//   - Far: a gap nowhere near the hour
-func Test_nearHour(t *testing.T) {
-	// Verify a gap close to exactly an hour is recognized as the flag
-	t.Run("Near", func(t *testing.T) {
-		if !nearHour(time.Hour + 2*time.Minute) {
-			t.Error("a gap two minutes past the hour was not recognized")
-		}
-	})
+//   - Agrees: a flag this computer would also apply says nothing
+//   - LeftOn: daylight saving on in winter is called out
+//   - LeftOff: daylight saving off in summer is called out
+//   - Stopped: a stopped clock has no date to judge by
+func Test_noteDaylight(t *testing.T) {
+	zone, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatalf("loading the zone: %v", err)
+	}
+	winter := time.Date(2026, 12, 20, 10, 0, 0, 0, zone)
+	summer := time.Date(2026, 7, 4, 10, 0, 0, 0, zone)
 
-	// Verify a gap nowhere near an hour is treated as ordinary drift
-	t.Run("Far", func(t *testing.T) {
-		if nearHour(20 * time.Minute) {
-			t.Error("a twenty minute gap was mistaken for the daylight saving hour")
-		}
-	})
+	for _, tc := range []struct {
+		name  string
+		clock device.Clock
+		want  string
+	}{
+		{"Agrees", device.Clock{Time: summer, DaylightSaving: true, Valid: true}, ""},
+		{"LeftOn", device.Clock{Time: winter, DaylightSaving: true, Valid: true},
+			"daylight saving on, and for that date this computer has it off"},
+		{"LeftOff", device.Clock{Time: summer, Valid: true},
+			"daylight saving off, and for that date this computer has it on"},
+		{"Stopped", device.Clock{Time: winter, DaylightSaving: true}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := appcontext.New()
+			notes := &bytes.Buffer{}
+			app.Stderr = notes
+
+			noteDaylight(app, tc.clock)
+			if tc.want == "" && notes.Len() != 0 {
+				t.Errorf("the note is %q, wanted nothing", notes.String())
+			}
+			if !strings.Contains(notes.String(), tc.want) {
+				t.Errorf("the note is %q, wanted %q", notes.String(), tc.want)
+			}
+		})
+	}
 }
 
 // Test_override covers reading the daylight saving flag only when it was typed.
@@ -784,7 +875,7 @@ func Test_parseValue(t *testing.T) {
 //   - Agrees: a scanner keeping this computer's time adds no note
 //   - Stopped: a stopped clock is called out and the drift check skipped
 //   - Drifted: a scanner well away from this computer is told to sync
-//   - DaylightHour: a scanner an hour out with the flag set is told why
+//   - Zone: a time zone that was read gets a line of its own
 func Test_renderClock(t *testing.T) {
 	// Verify JSON output carries the reading rather than the text rows
 	t.Run("JSON", func(t *testing.T) {
@@ -879,36 +970,37 @@ func Test_renderClock(t *testing.T) {
 		if !strings.Contains(notes.String(), "5 hours from this computer's clock") {
 			t.Errorf("the note is %q, wanted it to name the drift", notes.String())
 		}
-		if !strings.Contains(notes.String(), "clock sync\" to correct it") {
+		if !strings.Contains(notes.String(), "radiocli clock sync") {
 			t.Errorf("the note is %q, wanted it to offer sync", notes.String())
 		}
 	})
 
-	// Verify an hour out with daylight saving on is explained rather than synced
-	t.Run("DaylightHour", func(t *testing.T) {
+	// Verify the time zone gets a line of its own when it was read
+	t.Run("Zone", func(t *testing.T) {
 		app := appcontext.New()
-		notes := &bytes.Buffer{}
-		app.Stdout = &bytes.Buffer{}
-		app.Stderr = notes
+		out := &bytes.Buffer{}
+		app.Stdout = out
+		app.Stderr = &bytes.Buffer{}
 
-		r := report{Date: "2026-08-02", Time: "14:30:00", DaylightSaving: true, Valid: true}
-		if err := renderClock(app, time.Now().Add(time.Hour), r); err != nil {
+		r := report{Date: "2026-08-02", Time: "14:30:00", Valid: true, Zone: "-05:00"}
+		if err := renderClock(app, time.Now(), r); err != nil {
 			t.Fatalf("renderClock: %v", err)
 		}
-		if !strings.Contains(notes.String(), "clock sync --dst=false") {
-			t.Errorf("the note is %q, wanted it to name the daylight saving hour", notes.String())
+		if !strings.Contains(out.String(), "zone:     UTC-05:00\n") {
+			t.Errorf("renderClock wrote %q, wanted the time zone", out.String())
 		}
 	})
 }
 
 // Test_runGet covers reading the clock and reporting it.
 //
-// Coverage: 100% (3 test cases covering every branch)
+// Coverage: 100% (4 test cases covering every branch)
 //
 // Test cases:
 //   - Success: the reading is written for a person
 //   - NoDevice: a run with no scanner named is refused
 //   - ReadFails: a scanner that will not answer is reported
+//   - RenderFails: an output stream that refuses the JSON is reported
 func Test_runGet(t *testing.T) {
 	// Verify a reading from the scanner comes out as rows of text
 	t.Run("Success", func(t *testing.T) {
@@ -951,6 +1043,109 @@ func Test_runGet(t *testing.T) {
 		err := runGet(context.Background(), app)
 		if err == nil || !strings.Contains(err.Error(), "reading the clock") {
 			t.Fatalf("runGet reported %v, wanted the failed read", err)
+		}
+	})
+
+	// Verify an output stream that refuses the JSON is reported
+	t.Run("RenderFails", func(t *testing.T) {
+		app := appcontext.New()
+		app.Stdout = failWriter{}
+		app.Stderr = &bytes.Buffer{}
+		app.Config.Output = appcontext.OutputJSON
+		app.SetDevice(device.New(&clockConn{reads: []string{"0,2026,08,02,14,30,00,1"}}))
+
+		err := runGet(context.Background(), app)
+		if err == nil || !strings.Contains(err.Error(), "output stream closed") {
+			t.Fatalf("runGet reported %v, wanted the refused write", err)
+		}
+	})
+}
+
+// Test_runSync covers setting the time zone, daylight saving and time together.
+//
+// Coverage: 100% (8 test cases covering every branch)
+//
+// Test cases:
+//   - Winter: standard time clears a flag that was left on
+//   - Summer: daylight saving sets the flag and keeps the standard time zone
+//   - ChangesZone: a scanner on another time zone is moved first
+//   - Override: a flag chosen by hand moves the hour into the time zone
+//   - Unlisted: a place the scanner has no setting for still gets its time
+//   - UnlistedFails: the same, when the time zone cannot be read either
+//   - NoDevice: a run with no scanner named is refused
+//   - ZoneFails: a time zone that cannot be read stops before the time is sent
+func Test_runSync(t *testing.T) {
+	winter := time.Date(2026, 12, 20, 15, 0, 0, 0, time.UTC)
+	summer := time.Date(2026, 7, 4, 14, 0, 0, 0, time.UTC)
+	off := false
+
+	for _, tc := range []struct {
+		name    string
+		place   string
+		when    time.Time
+		dst     *bool
+		screens []string
+		menuErr error
+		wrote   string
+		out     string
+		note    string
+		err     string
+	}{
+		{name: "Winter", place: "America/New_York", when: winter,
+			screens: []string{clockEntry, zoneSetting, "- 5.0 H"},
+			wrote:   "DTM,0,2026,12,20,10,00,00", out: "UTC-05:00"},
+		{name: "Summer", place: "America/New_York", when: summer,
+			screens: []string{clockEntry, zoneSetting, "- 5.0 H"},
+			wrote:   "DTM,1,2026,07,04,10,00,00", out: "UTC-05:00"},
+		{name: "ChangesZone", place: "America/New_York", when: winter,
+			screens: []string{clockEntry, zoneSetting, "- 6.0 H",
+				clockEntry, zoneSetting, "- 5.0 H",
+				clockEntry, zoneSetting, "- 5.0 H"},
+			wrote: "DTM,0,2026,12,20,10,00,00", out: "UTC-05:00"},
+		{name: "Override", place: "America/New_York", when: summer, dst: &off,
+			screens: []string{clockEntry, zoneSetting, "- 4.0 H"},
+			wrote:   "DTM,0,2026,07,04,10,00,00", out: "UTC-04:00"},
+		{name: "Unlisted", place: "Asia/Kathmandu", when: winter,
+			screens: []string{clockEntry, zoneSetting, "+ 5.5 H"},
+			wrote:   "DTM,0,2026,12,20,20,45,00", out: "UTC+05:30",
+			note: "no time zone setting for UTC+05:45"},
+		{name: "UnlistedFails", place: "Asia/Kathmandu", when: winter,
+			menuErr: errors.New("the port closed"), err: "opening the settings menu"},
+		{name: "ZoneFails", place: "America/New_York", when: winter,
+			menuErr: errors.New("the port closed"), err: "opening the settings menu"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			at(t, tc.place, tc.when)
+			conn := &clockConn{reads: []string{"0,2026,12,20,10,00,00,1"}, screens: tc.screens, menuErr: tc.menuErr}
+			app := appcontext.New()
+			out, notes := &bytes.Buffer{}, &bytes.Buffer{}
+			app.Stdout, app.Stderr = out, notes
+			app.SetDevice(device.New(conn))
+
+			err := runSync(context.Background(), app, tc.dst)
+			if tc.err == "" && err != nil {
+				t.Fatalf("runSync: %v", err)
+			}
+			if tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)) {
+				t.Fatalf("runSync reported %v, wanted %q", err, tc.err)
+			}
+			if got := conn.wrote(); got != tc.wrote {
+				t.Errorf("runSync sent %q, wanted %q", got, tc.wrote)
+			}
+			if !strings.Contains(out.String(), tc.out) {
+				t.Errorf("runSync wrote %q, wanted %q in it", out.String(), tc.out)
+			}
+			if !strings.Contains(notes.String(), tc.note) {
+				t.Errorf("runSync noted %q, wanted %q in it", notes.String(), tc.note)
+			}
+		})
+	}
+
+	// Verify a run with no scanner named is refused rather than attempted
+	t.Run("NoDevice", func(t *testing.T) {
+		app := appcontext.New()
+		if err := runSync(context.Background(), app, nil); !errors.Is(err, appcontext.ErrNoDevice) {
+			t.Fatalf("runSync reported %v, wanted a missing device", err)
 		}
 	})
 }

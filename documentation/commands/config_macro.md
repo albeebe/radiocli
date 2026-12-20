@@ -39,7 +39,7 @@ been set up.
 | `Toggle Key Beep` | `beep toggle` | Silences the sound the keypad makes, or puts back the loudness it had. |
 | `Monitor Weather` | `weather` | Measures the seven NOAA weather channels and holds the strongest. |
 | `Tune to 107.9 FM` | `tune 107.9` | Puts the scanner on 107.9 MHz and holds it there. |
-| `Sync Clock` | `clock sync` | Copies this computer's date and time onto the scanner. |
+| `Sync Clock` | `clock sync` | Copies this computer's date and time, time zone and daylight saving onto the scanner. |
 | `Sync Colors` | `colors --all` | Reads the colors of all seven screen layouts, so a page shows them. Takes about three minutes. |
 | `Reset Colors` | `colors reset` | Puts every screen layout back to the colors the scanner left the factory with. |
 
@@ -55,8 +55,9 @@ which is a few seconds. `Mute Speaker` is [`volume`](volume.md) set to its
 lowest level; there is no separate mute on the scanner, and the level it had is
 not remembered, so turning the sound back on means setting a level. `Sync Clock`
 is [`clock sync`](clock.md), which is the usual repair for a scanner whose own
-clock has drifted or was lost while it sat without power; it takes the daylight
-saving this computer applies to the current date.
+clock has drifted or was lost while it sat without power; it also sets the time
+zone and daylight saving to match this computer, which walks the scanner's menus
+and stops the scan for a moment.
 
 `Sync Colors` is [`colors --all`](colors.md#reading-every-layout), which reads
 the colors of all seven screen layouts. The colors are not in the remote

@@ -1035,6 +1035,12 @@ malformed reply.
 The trailing status is `0` if the real-time clock is bad, `1` if it is good. Note
 that a read has one more field than a write.
 
+The scanner's time zone is not in here. It is a separate setting, reached only
+through `Set Clock` in the Settings menu. A scanner with its GPS on works out its
+time from the satellites as that time zone, plus an hour when `<dst>` is `1`, so
+a correct time written here does not last when the two do not come to the right
+offset.
+
 ## `LCR`: location and range
 
 ```

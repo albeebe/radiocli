@@ -175,9 +175,10 @@ func (s *Scanner) ServiceTypes(ctx context.Context) ([]bool, error) {
 // flag set leaves it an hour ahead within the hour, whatever was written here,
 // and the flag clear leaves it correct.
 //
-// Because of that, the flag should be carried over from what the scanner
-// already holds unless the caller means to change it. Deriving it from the
-// host's own daylight saving is exactly the mistake it looks like it is not.
+// The configured offset is the scanner's time zone, which is only in its menus.
+// A caller that has not checked that should carry the flag over from what the
+// scanner already holds, because the host's own daylight saving is only the
+// right flag alongside the host's own time zone.
 //
 // Parameters:
 //   - ctx: context for cancellation and timeouts

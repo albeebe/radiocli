@@ -56,6 +56,8 @@ var All = [][]string{
 	{"clock"},
 	{"clock", "set"},
 	{"clock", "sync"},
+	{"clock", "zone"},
+	{"clock", "zone", "set"},
 	{"colors"},
 	{"colors", "palette"},
 	{"colors", "reset"},

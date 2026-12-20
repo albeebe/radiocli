@@ -976,7 +976,7 @@ twelve rows the display draws.
 | Entry | Leads to | Explored |
 | ----- | -------- | -------- |
 | Adjust Key Beep | value list: `Auto`, `Level 1` to `Level 15`, `Off` &nbsp; `id: 4293089776` | yes |
-| Set Clock | editor | no, editor |
+| Set Clock | [Set Clock](#set-clock) | yes |
 | Upgrade | puts the radio into firmware update mode | no, acts |
 | Battery Options | [Battery Options](#battery-options) | yes |
 | Site NAC Operation | value list: `Use Site NAC`, `Ignore Site NAC` | yes |
@@ -987,6 +987,22 @@ twelve rows the display draws.
 | Replay Options | [Replay Options](#replay-options) | yes |
 | Restore Options | holds the factory reset | no, acts |
 | See Scanner Information | [See Scanner Information](#see-scanner-information) | yes |
+
+### Set Clock
+
+`type: TypeSelect`
+
+| Entry | Leads to | Explored |
+| ----- | -------- | -------- |
+| Set Date | editor | no, editor |
+| Set Time | editor | no, editor |
+| Set Time Zone | value list: `-14.0 H` to `+14.0 H` in half hours | yes |
+| Set Daylight Saving | value list: `On`, `Off` | yes |
+
+The time zone is drawn with a single digit padded by a space, as in `- 5.0 H`,
+and zero has no sign. It is nowhere in the protocol: `DTM` carries the daylight
+saving flag and not the zone. Changing it with the GPS off does not move the
+clock's digits.
 
 ### Battery Options
 

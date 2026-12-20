@@ -393,6 +393,7 @@ radiocli volume                                   # current level
 radiocli volume set 8                             # 0 to 15               (writes)
 radiocli clock                                    # date and time
 radiocli clock sync                               # match this computer   (writes)
+radiocli clock zone                               # time zone it is set to
 radiocli power off --yes                          # turn it off           (writes)
 ```
 

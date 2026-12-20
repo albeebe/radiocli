@@ -18,6 +18,13 @@ type clockReport struct {
 	Valid          bool   `json:"valid"`
 }
 
+// zoneReport is the shape "clock zone" prints as JSON.
+type zoneReport struct {
+	Zone           string `json:"zone"`
+	DaylightSaving bool   `json:"daylightSaving"`
+	Offset         string `json:"offset"`
+}
+
 // when parses the two halves back into a single reading. The scanner reports
 // wall clock digits rather than an instant, so they are read in the local zone,
 // which is the comparison a person standing next to the scanner makes.
@@ -63,17 +70,17 @@ func TestClock(t *testing.T) {
 }
 
 // TestClockSync checks that syncing leaves the scanner agreeing with this
-// computer.
+// computer about the time and about the offset from UTC behind it.
 //
-// It is a write, but a harmless one: the clock it sets is the correct time, so
-// nothing needs putting back afterwards.
+// It is a write, but a harmless one: what it sets is correct, so nothing needs
+// putting back afterwards.
 func TestClockSync(t *testing.T) {
 	needWrites(t)
 
-	var before clockReport
-	mustJSON(t, &before, "clock")
-
-	var after clockReport
+	var after struct {
+		clockReport
+		Zone string `json:"zone"`
+	}
 	mustJSON(t, &after, "clock", "sync")
 
 	if !after.Valid {
@@ -87,11 +94,62 @@ func TestClockSync(t *testing.T) {
 			gap.Round(time.Second))
 	}
 
-	// Daylight saving is the scanner's own setting and syncing must not touch
-	// it. Setting it from this computer's zone is what used to leave a synced
-	// scanner an hour fast.
+	// A scanner following its GPS keeps time by its time zone with the daylight
+	// saving hour added, so a sync that leaves the two coming to some other
+	// offset is undone the next time the scanner works its time out.
+	var zone zoneReport
+	mustJSON(t, &zone, "clock", "zone")
+	if want := time.Now().Format("-07:00"); zone.Offset != want {
+		t.Errorf("after syncing the scanner's settings come to %s, wanted %s", zone.Offset, want)
+	}
+	if zone.Zone != after.Zone {
+		t.Errorf("sync reported the time zone %s, and the scanner is on %s", after.Zone, zone.Zone)
+	}
+}
+
+// TestClockZone checks the time zone reading and what "zone set" refuses.
+func TestClockZone(t *testing.T) {
+	needScanner(t)
+
+	var report zoneReport
+	mustJSON(t, &report, "clock", "zone")
+	for _, offset := range []string{report.Zone, report.Offset} {
+		if _, err := time.Parse("-07:00", offset); err != nil {
+			t.Errorf("the scanner reported %q, which is not an offset from UTC: %v", offset, err)
+		}
+	}
+
+	t.Run("refusing a value that is not a time zone", func(t *testing.T) {
+		mustFail(t, "invalid time zone", "clock", "zone", "set", "Green Bank")
+	})
+
+	t.Run("refusing an offset the scanner does not list", func(t *testing.T) {
+		mustFail(t, "no setting for UTC+05:45", "clock", "zone", "set", "UTC+5:45")
+	})
+}
+
+// TestClockZoneSet checks that the time zone can be changed and reads back
+// changed, then puts it back the way it was found.
+func TestClockZoneSet(t *testing.T) {
+	needWrites(t)
+
+	var before, after zoneReport
+	mustJSON(t, &before, "clock", "zone")
+
+	other := "-05:00"
+	if before.Zone == other {
+		other = "-06:00"
+	}
+	t.Cleanup(func() { mustRun(t, "clock", "zone", "set", "UTC"+before.Zone) })
+
+	mustRun(t, "clock", "zone", "set", "UTC"+other)
+	mustJSON(t, &after, "clock", "zone")
+
+	if after.Zone != other {
+		t.Errorf("the time zone reads %q after being set to %q", after.Zone, other)
+	}
 	if after.DaylightSaving != before.DaylightSaving {
-		t.Errorf("sync changed daylight saving from %v to %v",
+		t.Errorf("setting the time zone changed daylight saving from %v to %v",
 			before.DaylightSaving, after.DaylightSaving)
 	}
 }
