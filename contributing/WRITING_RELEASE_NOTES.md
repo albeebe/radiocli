@@ -67,11 +67,13 @@ never moved. To correct notes that are already out, change the file and run
 - **Warn about anything removed or changed**, with what to do instead. Start that
   paragraph with the warning in bold.
 - **State the limits.** What it does not do, and what has not been tried.
-- **Close with three things:** that `radiocli update` will bring the reader here,
-  and from which version; which radio, firmware and computer it was tested on;
+- **Close with two things:** which radio, firmware and computer it was tested on,
   and an invitation to
   [open an issue](https://github.com/albeebe/radiocli/issues) if theirs behaves
   differently.
+- **Never say which versions can update to this one.** No "`radiocli update` will
+  bring you here from v0.2.0 or later". Older notes have that line. Do not copy
+  it.
 
 ## How it reads
 
@@ -100,7 +102,8 @@ The opening of v0.3.2 shows the tone:
 - [ ] Every claim and number was checked against the code or a real run
 - [ ] Every command and flag named exists, spelled that way
 - [ ] Anything removed says what to do instead
-- [ ] It closes with how to update, what it was tested on, and where to report
+- [ ] It closes with what it was tested on and where to report
+- [ ] It does not say which versions can update to it
 - [ ] It names no private place, channel list or position from anybody's scanner
 - [ ] The maintainer has approved it
 - [ ] The file is named for the tag, and is in the commit being tagged
