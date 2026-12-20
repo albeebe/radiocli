@@ -23,6 +23,7 @@ type channel struct {
 	Name      string `json:"name"`
 	Frequency string `json:"frequency"`
 	Talkgroup string `json:"talkgroup"`
+	Tone      string `json:"tone"`
 }
 
 // frequencyOrTalkgroup reports whether a value is one of the two things a
@@ -96,6 +97,12 @@ func TestChannels(t *testing.T) {
 			t.Errorf("the channel %q reports %q, wanted %q",
 				want, channels[i].Frequency, own.frequencies[i])
 		}
+
+		// The scanner sets a new channel to open on any signal, so that is what
+		// one nobody has changed reports.
+		if channels[i].Tone != "All" {
+			t.Errorf("the channel %q reports the tone %q, wanted %q", want, channels[i].Tone, "All")
+		}
 	}
 
 	for _, c := range channels {
@@ -134,13 +141,16 @@ func TestChannels(t *testing.T) {
 			if named[i].Frequency != "" {
 				t.Errorf("--names reported a frequency for %q", named[i].Name)
 			}
+			if named[i].Tone != "" {
+				t.Errorf("--names reported a tone for %q", named[i].Name)
+			}
 		}
 	})
 
 	t.Run("printing it as text", func(t *testing.T) {
 		res := mustRun(t, "channels", parent)
 
-		for _, heading := range []string{"NAME", "RECEIVES"} {
+		for _, heading := range []string{"NAME", "RECEIVES", "TONE"} {
 			if !strings.Contains(res.stdout, heading) {
 				t.Errorf("the table has no %s column:\n%s", heading, res.stdout)
 			}

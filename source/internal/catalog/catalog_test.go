@@ -601,7 +601,7 @@ func TestFrequencies(t *testing.T) {
 	// Verify that a frequency document becomes the channels it describes
 	t.Run("Success", func(t *testing.T) {
 		doc := `<GLT>
-			<CFREQ Name="Test Channel" Index="30" Freq="146.5200" Avoid="Off"/>
+			<CFREQ Name="Test Channel" Index="30" Freq="146.5200" SAS="CTCSS 103.5Hz" SAL="Off" Avoid="Off"/>
 			<CFREQ Name="Avoided Channel" Index="31" Freq="147.0000" Avoid="On"/>
 		</GLT>`
 
@@ -613,8 +613,9 @@ func TestFrequencies(t *testing.T) {
 			t.Fatalf("expected 2 channels, got %d", len(channels))
 		}
 
-		// A conventional channel carries a frequency and no talkgroup.
-		want := Channel{Name: "Test Channel", Index: "30", Frequency: "146.5200", Talkgroup: "", Avoided: false, Avoid: "Off"}
+		// A conventional channel carries a frequency and its tone, and no
+		// talkgroup.
+		want := Channel{Name: "Test Channel", Index: "30", Frequency: "146.5200", Talkgroup: "", Tone: "CTCSS 103.5Hz", Avoided: false, Avoid: "Off"}
 		if channels[0] != want {
 			t.Errorf("expected %+v, got %+v", want, channels[0])
 		}

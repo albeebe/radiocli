@@ -69,7 +69,7 @@ thing above it:
 radiocli favorites                                # the lists
 radiocli systems "GREENDALE, ST 00000"            # systems in a list
 radiocli departments "PUBLIC SAFETY"              # departments in a system
-radiocli channels "FIRE RESCUE"                   # channels, and what they receive
+radiocli channels "FIRE RESCUE"                   # channels, what they receive, and their tones
 radiocli channels "FIRE RESCUE" --names           # names only
 ```
 

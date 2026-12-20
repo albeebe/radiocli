@@ -472,6 +472,7 @@ func Frequencies(doc string) ([]Channel, error) {
 			Name:      e.Get("Name"),
 			Index:     e.Get("Index"),
 			Frequency: e.Get("Freq"),
+			Tone:      e.Get("SAS"),
 			Avoided:   !e.Is("Avoid", "Off"),
 			Avoid:     e.Get("Avoid"),
 		})

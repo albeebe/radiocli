@@ -62,6 +62,11 @@ type Channel struct {
 	// Talkgroup is set on a trunked channel, as the scanner writes it.
 	Talkgroup string `json:"talkgroup,omitempty"`
 
+	// Tone is the tone or code a conventional channel is set to open on, as the
+	// scanner writes it. "All" means it opens on any signal. It is the channel's
+	// setting rather than what is being heard, and talkgroups have none.
+	Tone string `json:"tone,omitempty"`
+
 	// Avoided reports whether the scanner is skipping this channel.
 	Avoided bool `json:"avoided"`
 

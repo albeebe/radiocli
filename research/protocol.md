@@ -607,7 +607,7 @@ The reply is XML, one element per row. What each row carries:
 | Systems | Index, database id, Name, Avoid, Type, quick key, number tag |
 | Departments | Index, database id, Name, Avoid, quick key |
 | Sites | Index, database id, Name, Avoid, quick key |
-| Conventional frequencies | Index, database id, Name, Avoid, Freq, Mod, sub-audio setting and level, service type, number tag |
+| Conventional frequencies | Index, database id, Name, Avoid, Freq, Mod, sub-audio setting (`SAS`), `SAL`, service type, number tag |
 | Talkgroups | Index, database id, Name, Avoid, TGID, audio type, service type, number tag |
 | Site frequencies | Index, Freq |
 | Avoided frequencies | Freq, Avoid |
@@ -628,6 +628,18 @@ A favorites list read looks like this:
   <FL Index="2" Name="Favorites List 3" Monitor="Off" Q_Key="3" N_Tag="999" />
 </GLT>
 ```
+
+A conventional frequency, read off an SDS150 on 2026-12-20:
+
+```xml
+<CFREQ Index="15" CFreqId="0" Name="DISPATCH" Avoid="Off" Freq=" 155.550000MHz" Mod="Auto"
+       SAS="All" SAL="Off" SvcType="Custom 1" N_Tag="None" />
+```
+
+`SAS` is the tone the channel is set to open on, and `All` is any signal.
+`SAL` is `Off` or `On`. The specification does not say what it means, and the
+name suggests a lockout of that tone. Only `All` and `Off` have been seen here.
+`TGID` rows carry neither.
 
 The sub-audio setting covers CTCSS, DCS, P25 NAC, DMR color code, NXDN RAN and
 area, depending on the system.

@@ -78,6 +78,12 @@ type channel struct {
 	// there is no frequency of its own: the system shares a pool of them and
 	// hands one out per transmission.
 	Talkgroup string `json:"talkgroup,omitempty"`
+
+	// Tone is the tone or code a conventional channel is set to open on, as the
+	// scanner writes it, and "All" when it opens on any signal. It is empty for
+	// a talkgroup, which has none, and for a channel read off the menus, where
+	// it is unknown.
+	Tone string `json:"tone,omitempty"`
 }
 
 // priorityReport is whether one channel is a priority channel, as the priority

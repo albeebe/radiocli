@@ -1,7 +1,7 @@
 # channels
 
-Lists the channels inside one department, with the frequency of each. Run it to
-see what a department actually receives.
+Lists the channels inside one department, with the frequency and tone of each.
+Run it to see what a department actually receives.
 
 ## Overview
 
@@ -14,6 +14,11 @@ it is a frequency. On a trunked system it is a **talkgroup**, because a trunked
 system shares a pool of frequencies across everybody on it and hands one out per
 transmission, so a frequency identifies nobody. See [`sites`](sites.md) for what
 that means and where the frequencies live.
+
+A conventional channel also has a **tone**: a code sent underneath the audio,
+which the channel can be set to wait for before it opens. `All` means it waits
+for nothing and opens on any signal, so on a shared frequency it opens for
+everybody using it. This command reports the setting and does not change it.
 
 This asks the scanner directly and usually takes one exchange, without stopping
 the scan. A department with more channels than one reply holds is the
@@ -39,7 +44,7 @@ radiocli channels delete <department> <name> --yes [flags]
 | Parameter | Required | Default | Description |
 | --------- | -------- | ------- | ----------- |
 | `<department>` | Yes | none | The department to look inside, by index or by name. |
-| `--names` | No | `false` | List the names only, without reading the frequencies. |
+| `--names` | No | `false` | List the names only, without what each channel receives or its tone. |
 | `--allow-duplicate` | No | `false` | On `new` only: create the channel even though the scanner already has that frequency in reach. |
 
 ### `<department>`
@@ -51,7 +56,8 @@ about which system or favorites list holds it.
 
 ### `--names`
 
-Reports the names alone, without the column saying what each channel receives.
+Reports the names alone, without the `RECEIVES` and `TONE` columns, or their
+fields under `--output json`.
 This used to be the quick form, back when each frequency meant opening a channel
 and climbing back out. Both are normally one exchange, so this is usually a
 narrower table rather than a faster command. In a long department it is the
@@ -63,20 +69,20 @@ Listing a conventional department's channels:
 
 ```
 $ radiocli channels "FIRE RESCUE"
-NAME          RECEIVES
-DISPATCH      153.980000MHz
-FIREGROUND 2  154.415000MHz
-FIREGROUND 3  155.235000MHz
+NAME          RECEIVES       TONE
+DISPATCH      153.980000MHz  All
+FIREGROUND 2  154.415000MHz  All
+FIREGROUND 3  155.235000MHz  All
 ```
 
-A trunked department holds talkgroups instead:
+A trunked department holds talkgroups instead, which have no tone:
 
 ```
 $ radiocli channels "GREENDALE FIRE"
-NAME           RECEIVES
-FIRE DISPATCH  TGID:9051
-CHANNEL 2      TGID:9053
-CHANNEL 3      TGID:9055
+NAME           RECEIVES   TONE
+FIRE DISPATCH  TGID:9051  -
+CHANNEL 2      TGID:9053  -
+CHANNEL 3      TGID:9055  -
 ```
 
 Names only:
@@ -96,7 +102,8 @@ $ radiocli channels "POLICE DEPARTMENT" -o json
 [
   {
     "name": "DISPATCH",
-    "frequency": "155.550000MHz"
+    "frequency": "155.550000MHz",
+    "tone": "All"
   }
 ]
 ```
@@ -109,14 +116,15 @@ debug logs from `--verbose`.
 Under `--output text`, stdout holds a header row and one row per channel:
 
 ```
-NAME          FREQUENCY
-DISPATCH      153.980000
+NAME          RECEIVES       TONE
+DISPATCH      153.980000MHz  All
 ```
 
 | Column | Description |
 | ------ | ----------- |
 | `NAME` | The channel's name, exactly as the scanner holds it. |
 | `RECEIVES` | The frequency in megahertz, or the talkgroup written `TGID:9051`, as the scanner writes either. `-` when the channel has neither. |
+| `TONE` | The tone or code the channel is set to open on, as the scanner writes it. `All` when it opens on any signal. `-` for a talkgroup, and for a channel read off the menus, as described in [Long departments](#long-departments). |
 
 Under `--output json`, stdout holds an array of objects, in the order the
 scanner lists them:
@@ -126,6 +134,16 @@ scanner lists them:
 | `name` | string | The channel's name. |
 | `frequency` | string | The frequency as the scanner writes it. Absent on a trunked channel. |
 | `talkgroup` | string | The talkgroup as the scanner writes it. Absent on a conventional channel. |
+| `tone` | string | The tone or code the channel is set to open on, as the scanner writes it. `All` when it opens on any signal. Absent on a trunked channel, and when the channel was read off the menus. |
+
+**The tone is the setting, not what is on the air.** It covers CTCSS, DCS, P25
+NAC, DMR color code, and NXDN RAN and area. Only `All` has been seen in this
+listing so far. Elsewhere the same scanner writes a tone as `CTCSS 136.5Hz` and a
+NAC as `NAC 293h`. The spelling of the others here is unverified.
+
+The scanner also reports an `Off` or `On` setting beside the tone, named `SAL`,
+which this command does not show. Its name suggests that `On` locks the tone out
+rather than waiting for it, which is unverified.
 
 **The table puts them in one column and the JSON keeps them apart** on purpose.
 A person reading a department wants one answer to "what does this receive", and
@@ -267,8 +285,9 @@ in full in well under a second, without interrupting the scan.
 
 Should a page go missing on the way, the channels that were in it are read the
 slow way instead, off the scanner's own menus. That means opening each one to
-read its frequency, which takes seconds and stops the scan. `--names` skips that
-part. It has not been seen to happen, and the result is complete either way.
+read its frequency, which takes seconds and stops the scan. The tones are not read
+that way, so every channel in the department then shows `-`, meaning unknown
+rather than unset. `--names` skips that part. It has not been seen to happen, and the result is complete either way.
 
 ## When to use `scanning` instead
 
