@@ -37,6 +37,12 @@ if err != nil {
 os.Exit(outcome.Code)
 ```
 
+To find out which daemons are running without knowing a port, ask for all of them. This is how `update` finds the ones still on an older version:
+
+```go
+running, err := broker.Daemons()
+```
+
 ### Testing
 
 ```bash

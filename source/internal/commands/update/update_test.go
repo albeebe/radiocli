@@ -18,14 +18,16 @@ import (
 	"time"
 
 	"github.com/albeebe/radiocli/internal/appcontext"
+	"github.com/albeebe/radiocli/internal/broker"
 	"github.com/albeebe/radiocli/internal/buildinfo"
 )
 
 // newApp builds an App whose streams are buffers, so a test never writes to the
-// terminal and nothing reads from it.
+// terminal and nothing reads from it. It also has no daemon running, so a test
+// never finds one belonging to whoever is running the tests.
 //
 // Parameters:
-//   - t: unused, present so the helper reads like the others
+//   - t: the test the pretense about daemons is tied to
 //
 // Returns:
 //   - the App, what it prints as the answer, and what it prints as a note
@@ -37,7 +39,22 @@ func newApp(t *testing.T) (*appcontext.App, *bytes.Buffer, *bytes.Buffer) {
 	app.Stdout = out
 	app.Stderr = notes
 	app.Stdin = &bytes.Buffer{}
+	pretendDaemons(t, nil)
 	return app, out, notes
+}
+
+// pretendDaemons fixes which daemons are running for the length of a test.
+//
+// Parameters:
+//   - t: the test the change is tied to
+//   - err: the failure to report alongside them, or nil
+//   - running: the daemons to report
+func pretendDaemons(t *testing.T, err error, running ...broker.Daemon) {
+	t.Helper()
+
+	was := runningDaemons
+	runningDaemons = func() ([]broker.Daemon, error) { return running, err }
+	t.Cleanup(func() { runningDaemons = was })
 }
 
 // pretendPlatform fixes the platform for the length of a test, so the answer
@@ -379,6 +396,50 @@ func Test_install(t *testing.T) {
 	})
 }
 
+// Test_outdatedDaemons tests choosing which daemons are worth restarting.
+//
+// Coverage: 100% (3 test cases covering all branches)
+//
+// Test cases:
+//   - None: an empty list, rather than a nil one JSON would print as null
+//   - Outdated: a daemon already on the new version is left out
+//   - Unfinished: a failed check says so and keeps what it found
+func Test_outdatedDaemons(t *testing.T) {
+	// Verify that finding nothing is still a list
+	t.Run("None", func(t *testing.T) {
+		app, _, _ := newApp(t)
+
+		got, checked := outdatedDaemons(app, "v0.2.0")
+		if got == nil || len(got) != 0 || !checked {
+			t.Errorf("expected an empty list from a finished check, got: %#v, %t", got, checked)
+		}
+	})
+
+	// Verify that only a daemon a restart would change is named
+	t.Run("Outdated", func(t *testing.T) {
+		app, _, _ := newApp(t)
+		pretendDaemons(t, nil,
+			broker.Daemon{Port: "/dev/one", Version: "v0.1.0"},
+			broker.Daemon{Port: "/dev/two", Version: "v0.2.0"})
+
+		got, checked := outdatedDaemons(app, "v0.2.0")
+		if len(got) != 1 || got[0] != (daemon{Port: "/dev/one", Version: "v0.1.0"}) || !checked {
+			t.Errorf("expected only the old daemon, got: %+v, %t", got, checked)
+		}
+	})
+
+	// Verify that a check which broke down is not reported as a clean answer
+	t.Run("Unfinished", func(t *testing.T) {
+		app, _, _ := newApp(t)
+		pretendDaemons(t, fmt.Errorf("no permission"), broker.Daemon{Version: "v0.1.0"})
+
+		got, checked := outdatedDaemons(app, "v0.2.0")
+		if len(got) != 1 || checked {
+			t.Errorf("expected one daemon from an unfinished check, got: %+v, %t", got, checked)
+		}
+	})
+}
+
 // Test_published tests rendering when a release was published.
 //
 // Coverage: 100% (2 test cases covering both paths)
@@ -408,17 +469,20 @@ func Test_published(t *testing.T) {
 
 // Test_renderReport tests printing what was installed.
 //
-// Coverage: 100% (3 test cases covering all branches)
+// Coverage: 100% (5 test cases covering all branches)
 //
 // Test cases:
-//   - Text: the human-readable form, with the daemon warning as a note
+//   - Text: the human-readable form, saying nothing about daemons
+//   - Daemons: each outdated daemon is named as a note
+//   - DaemonsUnchecked: a check that did not finish falls back to advice
 //   - JSON: the machine-readable form
 //   - JSONWriteError: the stream cannot be written to
 func Test_renderReport(t *testing.T) {
-	installed := report{To: "v0.1.1", Path: "/usr/local/bin/radiocli"}
+	installed := report{To: "v0.1.1", Path: "/usr/local/bin/radiocli",
+		Daemons: []daemon{}, DaemonsChecked: true}
 
-	// Verify that the answer goes to stdout and the advice to stderr, so
-	// redirecting one leaves the other alone
+	// Verify that the answer goes to stdout, and that nobody without a daemon
+	// is told about one
 	t.Run("Text", func(t *testing.T) {
 		app, out, notes := newApp(t)
 
@@ -428,8 +492,44 @@ func Test_renderReport(t *testing.T) {
 		if !strings.Contains(out.String(), "/usr/local/bin/radiocli") {
 			t.Errorf("expected the path in the output, got: %q", out.String())
 		}
-		if !strings.Contains(notes.String(), "daemon") {
-			t.Errorf("expected the daemon warning as a note, got: %q", notes.String())
+		if notes.Len() != 0 {
+			t.Errorf("expected no notes, got: %q", notes.String())
+		}
+	})
+
+	// Verify the wording with a port and without one, on stderr so redirecting
+	// it leaves the answer alone
+	t.Run("Daemons", func(t *testing.T) {
+		app, out, notes := newApp(t)
+		found := installed
+		found.Daemons = []daemon{{Port: "/dev/one", Version: "v0.1.0"}, {Version: "v0.0.9"}}
+
+		if err := renderReport(app, found); err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		want := "A radiocli daemon on /dev/one is still running v0.1.0. " +
+			"Stop it and start it again to pick up v0.1.1.\n" +
+			"A radiocli daemon is still running v0.0.9. " +
+			"Stop it and start it again to pick up v0.1.1.\n"
+		if notes.String() != want {
+			t.Errorf("expected %q, got: %q", want, notes.String())
+		}
+		if strings.Contains(out.String(), "daemon") {
+			t.Errorf("expected the daemons only as notes, got: %q", out.String())
+		}
+	})
+
+	// Verify that not knowing is said, rather than passed off as none
+	t.Run("DaemonsUnchecked", func(t *testing.T) {
+		app, _, notes := newApp(t)
+		unsure := installed
+		unsure.DaemonsChecked = false
+
+		if err := renderReport(app, unsure); err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		if !strings.Contains(notes.String(), "If you have one running") {
+			t.Errorf("expected the advice as a note, got: %q", notes.String())
 		}
 	})
 
@@ -619,10 +719,14 @@ func Test_run(t *testing.T) {
 		releaseServer(t, "v0.1.1", "")
 		exe := installedProgram(t)
 		pretendExecutable(t, exe)
-		app, out, _ := newApp(t)
+		app, out, notes := newApp(t)
+		pretendDaemons(t, nil, broker.Daemon{Version: "v0.1.0"})
 
 		if err := run(context.Background(), app, options{}); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
+		}
+		if !strings.Contains(notes.String(), "daemon is still running v0.1.0") {
+			t.Errorf("expected the running daemon to be named, got: %q", notes.String())
 		}
 		if body, _ := os.ReadFile(exe); string(body) != "the new program" {
 			t.Errorf("expected the new program in place, got: %q", body)

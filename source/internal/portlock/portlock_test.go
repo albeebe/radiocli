@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -310,6 +311,126 @@ func TestSocketPath(t *testing.T) {
 		second := SocketPath("/dev/cu.usbmodem1102")
 		if first == second {
 			t.Fatalf("two ports share a socket: %q", first)
+		}
+	})
+}
+
+// pretendSudo makes this process look like one root is running for an account,
+// with the per-account temporary directories kept somewhere of the test's own.
+//
+// Parameters:
+//   - t: the running test, whose cleanup restores the real answers
+//   - uid: the account to pretend ran sudo, as sudo would write it
+//
+// Returns:
+//   - string path of that account's own temporary directory
+func pretendSudo(t *testing.T, uid string) string {
+	t.Helper()
+
+	root := t.TempDir()
+	previousUID, previousDirs := getuid, userTempDirs
+	getuid = func() int { return 0 }
+	userTempDirs = filepath.Join(root, "*", "*", "T")
+	t.Cleanup(func() { getuid, userTempDirs = previousUID, previousDirs })
+	t.Setenv("SUDO_UID", uid)
+	return filepath.Join(root, "fv", "abc", "T")
+}
+
+// touch creates an empty file, and the directories above it.
+//
+// Parameters:
+//   - t: the running test
+//   - path: the file to create
+func touch(t *testing.T, path string) {
+	t.Helper()
+
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSockets tests the Sockets function with 100% coverage.
+//
+// Coverage: 100% (5 test cases covering all branches)
+//
+// Test cases:
+//   - None: an account that never started a daemon has no sockets
+//   - Success: the account's sockets are listed and nothing else is
+//   - Sudo: the sockets of the account behind sudo are found in both places
+//   - SudoKeptTempDir: one directory reached by two routes is listed once
+//   - Unreadable: a directory that cannot be read is reported
+func TestSockets(t *testing.T) {
+	// Verify that a missing directory is an empty answer rather than an error.
+	t.Run("None", func(t *testing.T) {
+		useTempDir(t)
+
+		got, err := Sockets()
+		if err != nil || len(got) != 0 {
+			t.Fatalf("got %q and %v, want nothing", got, err)
+		}
+	})
+
+	// Verify that SocketPath and Sockets agree on where a socket is, and that
+	// another file in the directory is not taken for one.
+	t.Run("Success", func(t *testing.T) {
+		useTempDir(t)
+		want := SocketPath("/dev/cu.usbmodem1101")
+		touch(t, want)
+		touch(t, filepath.Join(SocketDir(), "notes.txt"))
+
+		got, err := Sockets()
+		if err != nil || !slices.Equal(got, []string{want}) {
+			t.Fatalf("got %q and %v, want %q", got, err, want)
+		}
+	})
+
+	// Verify that root looks for the account that ran sudo, and leaves every
+	// other account's sockets out.
+	t.Run("Sudo", func(t *testing.T) {
+		shared := useTempDir(t)
+		own := pretendSudo(t, "4242")
+		want := []string{
+			filepath.Join(shared, "radiocli", "sockets-4242", "a.sock"),
+			filepath.Join(own, "radiocli", "sockets-4242", "b.sock"),
+		}
+		for _, path := range want {
+			touch(t, path)
+		}
+		touch(t, filepath.Join(own, "radiocli", "sockets-4343", "c.sock"))
+		slices.Sort(want)
+
+		got, err := Sockets()
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("got %q and %v, want %q", got, err, want)
+		}
+	})
+
+	// Verify that a sudo which kept TMPDIR does not list a socket twice.
+	t.Run("SudoKeptTempDir", func(t *testing.T) {
+		own := pretendSudo(t, "4242")
+		previous := tempDir
+		tempDir = func() string { return own }
+		t.Cleanup(func() { tempDir = previous })
+		want := filepath.Join(own, "radiocli", "sockets-4242", "a.sock")
+		touch(t, want)
+
+		got, err := Sockets()
+		if err != nil || !slices.Equal(got, []string{want}) {
+			t.Fatalf("got %q and %v, want %q once", got, err, want)
+		}
+	})
+
+	// Verify that a directory which is there and cannot be read is an error,
+	// since the answer would otherwise be mistaken for none.
+	t.Run("Unreadable", func(t *testing.T) {
+		useTempDir(t)
+		touch(t, SocketDir())
+
+		if _, err := Sockets(); err == nil {
+			t.Fatal("expected the unreadable directory to be reported")
 		}
 	})
 }
@@ -693,6 +814,45 @@ func Test_selfDescription(t *testing.T) {
 		}
 		if !utf8.ValidString(got) {
 			t.Fatalf("the truncation broke a character: %q", got)
+		}
+	})
+}
+
+// Test_sudoUID tests the sudoUID function with 100% coverage.
+//
+// Coverage: 100% (3 test cases covering all branches)
+//
+// Test cases:
+//   - Sudo: root started by sudo reports the account behind it
+//   - NotRoot: the variable is not believed from an ordinary account
+//   - NotSudo: root with no account behind it reports none
+func Test_sudoUID(t *testing.T) {
+	// Verify that the account sudo names is the one reported.
+	t.Run("Sudo", func(t *testing.T) {
+		pretendSudo(t, "501")
+
+		if uid, ok := sudoUID(); !ok || uid != 501 {
+			t.Fatalf("got %d and %t, want 501 and true", uid, ok)
+		}
+	})
+
+	// Verify that an ordinary account cannot claim to be another.
+	t.Run("NotRoot", func(t *testing.T) {
+		pretendSudo(t, "501")
+		getuid = func() int { return 502 }
+
+		if _, ok := sudoUID(); ok {
+			t.Fatal("believed SUDO_UID without being root")
+		}
+	})
+
+	// Verify that a variable which is missing or is no account is ignored.
+	t.Run("NotSudo", func(t *testing.T) {
+		for _, uid := range []string{"", "al", "-1"} {
+			pretendSudo(t, uid)
+			if _, ok := sudoUID(); ok {
+				t.Fatalf("took %q for an account", uid)
+			}
 		}
 	})
 }

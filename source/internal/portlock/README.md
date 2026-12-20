@@ -36,6 +36,12 @@ func talkToScanner(port string) error {
 }
 ```
 
+To find every daemon the current account is running, without knowing which scanners they hold, ask for the sockets. Under `sudo` this looks for those of the account that ran it. A path returned here may be left over from a daemon that was killed, so connect before believing it.
+
+```go
+paths, err := portlock.Sockets()
+```
+
 ### Testing
 
 ```bash

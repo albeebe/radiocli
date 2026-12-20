@@ -22,6 +22,12 @@
 // program that can silently re-run itself as root is a program nobody can audit
 // by reading the line they typed.
 //
+// It looks for running daemons once it has finished, because one keeps the
+// program it started from and goes on being the old version. It says so and
+// leaves them alone. Restarting one from here would start it as root whenever
+// the update needed sudo, detached from the terminal or program it belongs to,
+// and could cut off a recording or a command partway through the menus.
+//
 // Two things were considered and left out. The first is running the new program
 // once before installing it, to prove it works: the checksum already proves the
 // file is byte for byte what the build produced, and running an unverified
@@ -168,6 +174,36 @@ func install(ctx context.Context, app *appcontext.App, rel release, want asset, 
 	}, nil
 }
 
+// outdatedDaemons finds the running daemons that are not the version just
+// installed.
+//
+// One already on that version is left out, since restarting it would change
+// nothing. That happens when --force reinstalls the same release.
+//
+// Parameters:
+//   - app: the dependency container a failed check is logged through
+//   - installed: the tag that was installed
+//
+// Returns:
+//   - the daemons worth restarting, and empty rather than nil when there are
+//     none, so that the JSON holds a list either way
+//   - whether the check finished. The list may be short when it did not.
+func outdatedDaemons(app *appcontext.App, installed string) ([]daemon, bool) {
+	running, err := runningDaemons()
+	if err != nil {
+		// The update itself worked, so this is not a failure to report.
+		app.Log.Debug("looking for running daemons", "error", err)
+	}
+
+	outdated := []daemon{}
+	for _, d := range running {
+		if d.Version != installed {
+			outdated = append(outdated, daemon{Port: d.Port, Version: d.Version})
+		}
+	}
+	return outdated, err == nil
+}
+
 // published renders when a release was published, in a form something reading
 // the output can parse.
 //
@@ -198,8 +234,18 @@ func renderReport(app *appcontext.App, r report) error {
 	}
 
 	app.Printf("radiocli %s installed at %s\n", r.To, r.Path)
-	app.Notef("A radiocli daemon that is already running is still the old version. " +
-		"Restart it to pick this up.\n")
+	for _, d := range r.Daemons {
+		where := ""
+		if d.Port != "" {
+			where = " on " + d.Port
+		}
+		app.Notef("A radiocli daemon%s is still running %s. "+
+			"Stop it and start it again to pick up %s.\n", where, d.Version, r.To)
+	}
+	if !r.DaemonsChecked {
+		app.Notef("Could not check for every running radiocli daemon. " +
+			"If you have one running, restart it to pick this up.\n")
+	}
 	return nil
 }
 
@@ -306,6 +352,7 @@ func run(ctx context.Context, app *appcontext.App, opts options) error {
 	if err != nil {
 		return err
 	}
+	installed.Daemons, installed.DaemonsChecked = outdatedDaemons(app, installed.To)
 	return renderReport(app, installed)
 }
 

@@ -315,7 +315,7 @@ Every message has a `type`. Messages belonging to a run carry its `id`.
 
 | Type | Fields | When |
 | ---- | ------ | ---- |
-| `hello` | `version`, `protocol`, `audio` | Once, when a client connects, before anything else. |
+| `hello` | `version`, `protocol`, `port`, `audio` | Once, when a client connects, before anything else. |
 | `started` | `id`, `argv` | A run reached the front of the queue and is now executing. `argv` is how the daemon split `command`. |
 | `stdout` | `id`, `data` | The command wrote to stdout, as it wrote it. |
 | `stderr` | `id`, `data` | The command wrote to stderr. |
@@ -414,6 +414,9 @@ is not a line of JSON.
 `version` is the daemon's build, which is informational. Two builds with
 different version strings speak the same protocol far more often than not, so a
 client that refused on that would refuse perfectly good daemons.
+
+`port` is the serial port the daemon holds. It was added after v0.7.0 without a
+version bump, so a daemon from v0.7.0 or earlier leaves it out.
 
 Any change to the meaning of a message, or to when one is sent, is a change to
 `protocol`. Adding a field that older clients can ignore is not.

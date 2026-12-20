@@ -8,6 +8,8 @@ Before this existed, moving to a newer build meant downloading a file from a web
 
 The design is shaped by three decisions worth knowing before reading the code. Nothing is installed that a published checksum does not vouch for, and there is deliberately no flag to skip that check, because an update that falls back to trusting whatever arrived when the checksums are missing has no guarantee at all. The command will not ask for administrator rights on its own; where the program lives in a directory owned by another user it says exactly what to type and stops, because a program that can silently re-run itself as root is one nobody can audit by reading the line they typed. And the platform is passed around as a value rather than read from the runtime, so the Windows replacement path is compiled, vetted and tested on a Mac like everything else, rather than living in a file that is never measured.
 
+Once the new program is in place, the command asks the `broker` package which daemons are running and names any still on another version, since a running daemon keeps the program it started from. It does not restart them: under `sudo` the replacement would run as root, detached from whatever started the original, and stopping one could interrupt a recording or a menu walk. Failing to look is never reported as the update failing.
+
 The replacement itself is a single rename on Unix, which is atomic and works on a running program because the process keeps the file it started from. Windows cannot overwrite the image of a running process but can rename it, so the running program is moved aside first and swept up on a later run.
 
 ## How we use it?

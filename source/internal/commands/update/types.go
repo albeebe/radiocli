@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/albeebe/radiocli/internal/broker"
 )
 
 // apiVersion is the GitHub REST API version this asks for by name, so a later
@@ -162,6 +164,10 @@ var removeFile = os.Remove
 // failures the replacement has to recover from.
 var renameFile = os.Rename
 
+// runningDaemons finds the daemons this account is running. It is a var so tests
+// can substitute a fake, and never go looking for the developer's own.
+var runningDaemons = broker.Daemons
+
 // statFile reads a file's details. It is a var so tests can drive the failure
 // a file that cannot be read would cause.
 var statFile = os.Stat
@@ -181,6 +187,16 @@ type asset struct {
 	// for, as "darwin/arm64". It is reported so a result from one machine says
 	// which machine it came from.
 	platform string
+}
+
+// daemon is a running daemon left behind by an install.
+type daemon struct {
+	// Port is the serial port it holds, and is empty when it did not say, which
+	// a daemon from v0.7.0 or earlier does not.
+	Port string `json:"port,omitempty"`
+
+	// Version is the build it is still running.
+	Version string `json:"version"`
 }
 
 // options is what the flags set.
@@ -246,6 +262,12 @@ type report struct {
 	// 3339. Published is empty when GitHub reported none.
 	URL       string `json:"url"`
 	Published string `json:"published,omitempty"`
+
+	// Daemons are the running daemons still on another version, and
+	// DaemonsChecked says whether looking for them finished. Both are needed,
+	// because an empty list from a check that failed is not an answer.
+	Daemons        []daemon `json:"daemons"`
+	DaemonsChecked bool     `json:"daemonsChecked"`
 }
 
 // status is what --check prints. It is a named type for the same reason report

@@ -128,8 +128,10 @@ $ radiocli update
 Downloading radiocli v0.1.1 for darwin/arm64.
 Checked it against the checksum published with the release.
 radiocli v0.1.1 installed at /usr/local/bin/radiocli
-A radiocli daemon that is already running is still the old version. Restart it to pick this up.
 ```
+
+If a [daemon](daemon.md) is running, one more line says so. See
+[Daemons that are still running](#daemons-that-are-still-running).
 
 Running it again, with nothing left to do:
 
@@ -204,7 +206,7 @@ The four values of `state` mean:
 | `unknown` | One of the two is not a version that can be compared, which is what a development build reports. |
 
 Under `--output json` after an install, stdout holds one object. Every field is
-always present except `published`:
+always present except the `published` field and the `port` of a daemon:
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
@@ -216,6 +218,40 @@ always present except `published`:
 | `digest` | string | SHA-256 of that file, in lowercase hexadecimal, as it was verified. |
 | `url` | string | Web address of the release page. |
 | `published` | string | When the release was published, in RFC 3339. Absent when GitHub reported none. |
+| `daemons` | array | Running daemons that are not the version just installed, and so need restarting. Empty when there are none. |
+| `daemons[].port` | string | Serial port that daemon holds, such as `/dev/cu.usbmodem00000000000011`. Absent when the daemon is v0.7.0 or earlier, which does not report it. |
+| `daemons[].version` | string | Version that daemon is still running, such as `v0.1.0`. |
+| `daemonsChecked` | boolean | `true` when the search for daemons finished. When `false`, `daemons` may be missing some. |
+
+## Daemons that are still running
+
+A running program keeps the file it started from, so a [daemon](daemon.md) that
+was running before the update is still the old version afterwards. Once the
+install is done, `update` looks for daemons and prints a line to stderr for each
+one that is not the version just installed:
+
+```
+A radiocli daemon on /dev/cu.usbmodem00000000000011 is still running v0.8.0. Stop it and start it again to pick up v0.9.0.
+```
+
+A daemon from v0.7.0 or earlier does not report its port, so the line leaves it
+out. With no such daemon, nothing is printed.
+
+`update` never stops or restarts a daemon. Stopping one could cut off a
+recording or a command that is halfway through, and one started from a `sudo`
+command would belong to `root`.
+
+It looks for daemons started by your own account, and under `sudo` for those of
+the account that ran `sudo`. It does not find a daemon started by another
+account, or, under `sudo` on Linux, one started with `TMPDIR` set to a directory
+of its own.
+
+When the search cannot be finished the update has still succeeded, the exit
+status is still `0`, and this is printed instead:
+
+```
+Could not check for every running radiocli daemon. If you have one running, restart it to pick this up.
+```
 
 ## Errors
 
@@ -237,7 +273,3 @@ left exactly as it was.
 | `release v0.2.0 publishes no radiocli-linux-arm64.tar.gz` | The release exists but has no file for this platform. | Wait if the release is new and still uploading, then try again. |
 | `github is rate limiting this computer` | Too many requests have been made from this address in the last hour. | Wait until the time the message gives. GitHub allows sixty requests an hour per address, counted for every program on it, not this one alone. |
 | `the daemon cannot update the program it is running` | The command was run through a running `radiocli` daemon. | Stop the daemon, run the command again, and start it back up. See [daemon](daemon.md). |
-
-An update leaves any already-running daemon on the old version, because a
-running program keeps the file it started from. Restart it to pick up the new
-one.
