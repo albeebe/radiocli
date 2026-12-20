@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/albeebe/radiocli/internal/appcontext"
 	"github.com/albeebe/radiocli/internal/device"
+	"github.com/albeebe/radiocli/internal/hpdb"
 )
 
 // errHiccup is what a fake scanner fails with when a test tells it to.
@@ -47,6 +50,7 @@ type radio struct {
 	summary  []string          // The rows every run's summary holds
 	heard    []string          // The readings a sweep gives, the last one repeating
 	reads    int               // How many readings the sweep has given
+	location string            // Where it says it is
 	docs     map[string]string // The document answering each list request, by command
 	sent     []string          // Every command received
 
@@ -126,6 +130,8 @@ func (r *radio) reply(command string) string {
 		at := min(r.reads, len(r.heard)-1)
 		r.reads++
 		return r.heard[at]
+	case command == "LCR":
+		return r.location
 	case command == "MSI":
 		return r.menu()
 	case command == "STS":
@@ -390,6 +396,45 @@ func quick(t *testing.T) {
 	t.Cleanup(func() { pollGap, screenGap, now = poll, screen, clock })
 }
 
+// backup makes a folder like one the backup command writes, holding a small
+// database, and returns it.
+func backup(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, "HPDB")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, contents := range map[string]string{
+		"hpdb.cfg": "DateModified\t12/06/2026 17:00:02\r\nStateInfo\tStateId=54\tCountryId=1\tWest Virginia\tWV\r\n",
+		"s_000054.hpd": "Conventional\tCountyId=2\tStateId=54\tPocahontas\tOff\t\tConventional\r\n" +
+			"C-Group\tCGroupId=2\tCountyId=2\tSheriff\tOff\t38.400000\t-79.900000\t4.0\tCircle\r\n" +
+			"C-Freq\tCFreqId=2\tCGroupId=2\tDispatch\tOff\t155500000\tFM\tTONE=C136.5\t2\r\n" +
+			"C-Freq\tCFreqId=3\tCGroupId=2\tCar to Car\tOff\t155500000\tFM\tTONE=C67.0\t7\r\n" +
+			"Trunk\tTrunkId=3\tStateId=54\tWV SIRN\tOff\t\tP25Standard\r\n" +
+			"Site\tSiteId=4\tTrunkId=3\tMarlinton\tOff\t38.200000\t-80.000000\t20.0\tAUTO\tStandard\tWide\tCircle\t\t\t\t\t\t1A0\tGlobal\r\n" +
+			"T-Freq\tTFreqId=0\tSiteId=4\t\t\t156080000\t1\tSrch\r\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+// withDatabase imports that database for an application context to use.
+func withDatabase(t *testing.T, app *appcontext.App) string {
+	t.Helper()
+	dir, err := hpdb.Dir(app.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hpdb.Import(context.Background(), filepath.Join(backup(t), "HPDB"), dir); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 // connect returns a scanner that sends keys without waiting between them.
 func connect(t *testing.T, r *radio) *device.Scanner {
 	t.Helper()
@@ -408,6 +453,8 @@ func quiet(t *testing.T, r *radio) (*appcontext.App, *bytes.Buffer, *bytes.Buffe
 	out, notes := &bytes.Buffer{}, &bytes.Buffer{}
 	app.Stdout, app.Stderr = out, notes
 	app.SetDevice(connect(t, r))
+	// A folder of its own, so no test sees a database somebody really imported.
+	app.Config.Path = filepath.Join(t.TempDir(), "config.json")
 	return app, out, notes
 }
 
@@ -1347,6 +1394,77 @@ func Test_removeOpen(t *testing.T) {
 	})
 }
 
+// Test_prepareLookup covers getting ready to look frequencies up.
+//
+// Coverage: 100% (6 test cases covering every path)
+//
+// Test cases:
+//   - Ready: the database and the scanner's position are both to hand
+//   - NoDatabase: having none is not mentioned, and the scanner is not asked
+//   - Nowhere: a machine with no place for one has none
+//   - Damaged: one that cannot be opened is mentioned
+//   - NotAnswering: a scanner that does not say where it is is mentioned
+//   - Unset: a scanner with no position is mentioned
+func Test_prepareLookup(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("Ready", func(t *testing.T) {
+		r := newRadio()
+		r.location = "38.433056,-79.839722,10.0"
+		app, _, notes := quiet(t, r)
+		withDatabase(t, app)
+		look := prepareLookup(ctx, app, connect(t, r))
+		if look == nil || look.from.Latitude != 38.433056 || look.from.Longitude != -79.839722 || notes.Len() != 0 {
+			t.Errorf("got %+v, saying %q", look, notes)
+		}
+	})
+	t.Run("NoDatabase", func(t *testing.T) {
+		r := newRadio()
+		app, _, notes := quiet(t, r)
+		if look := prepareLookup(ctx, app, connect(t, r)); look != nil || notes.Len() != 0 || len(r.sent) != 0 {
+			t.Errorf("got %+v, saying %q and sending %v", look, notes, r.sent)
+		}
+	})
+	t.Run("Nowhere", func(t *testing.T) {
+		r := newRadio()
+		app, _, _ := quiet(t, r)
+		app.Config.Path = ""
+		for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
+			t.Setenv(name, "")
+		}
+		if look := prepareLookup(ctx, app, connect(t, r)); look != nil {
+			t.Errorf("got %+v", look)
+		}
+	})
+	t.Run("Damaged", func(t *testing.T) {
+		r := newRadio()
+		app, _, notes := quiet(t, r)
+		if err := os.Remove(filepath.Join(withDatabase(t, app), "hpdb.cfg")); err != nil {
+			t.Fatal(err)
+		}
+		if look := prepareLookup(ctx, app, connect(t, r)); look != nil || !strings.Contains(notes.String(), "will not be looked up") {
+			t.Errorf("got %+v, saying %q", look, notes)
+		}
+	})
+	t.Run("NotAnswering", func(t *testing.T) {
+		r := newRadio()
+		app, _, notes := quiet(t, r)
+		withDatabase(t, app)
+		if look := prepareLookup(ctx, app, connect(t, failing(r, "LCR", 1))); look != nil || !strings.Contains(notes.String(), "did not say where") {
+			t.Errorf("got %+v, saying %q", look, notes)
+		}
+	})
+	t.Run("Unset", func(t *testing.T) {
+		r := newRadio()
+		r.location = "0.000000,0.000000,0.0"
+		app, _, notes := quiet(t, r)
+		withDatabase(t, app)
+		if look := prepareLookup(ctx, app, connect(t, r)); look != nil || !strings.Contains(notes.String(), "no position set") {
+			t.Errorf("got %+v, saying %q", look, notes)
+		}
+	})
+}
+
 // Test_renderReport covers writing the answer.
 //
 // Coverage: 100% (5 test cases covering every branch)
@@ -1655,10 +1773,12 @@ func Test_resumeRun(t *testing.T) {
 
 // Test_run covers a sweep from end to end.
 //
-// Coverage: 100% (11 test cases covering every branch)
+// Coverage: 100% (13 test cases covering every branch)
 //
 // Test cases:
 //   - Sweeps: the answer is right, and nothing is left on the scanner
+//   - LooksUp: an imported database puts a name to what was heard
+//   - LookupFails: losing the database costs the names and no more
 //   - Keeps: the session and its results stay when asked for
 //   - Resumes: an earlier sweep is carried on and left where it was
 //   - ResumeHiccups: one lost command never deletes the sweep being resumed
@@ -1700,6 +1820,50 @@ func Test_run(t *testing.T) {
 		}
 		if strings.Count(notes.String(), "Heard 155.500000MHz.") != 1 {
 			t.Errorf("the notes were %q, wanted the frequency announced once", notes)
+		}
+	})
+
+	// Verify an imported database puts a name to what was heard
+	t.Run("LooksUp", func(t *testing.T) {
+		r := newRadio()
+		r.location = "38.433056,-79.839722,10.0"
+		r.summary = append(r.summary, "  0s    1hit 151.000000")
+		app, out, _ := quiet(t, r)
+		withDatabase(t, app)
+		if err := run(context.Background(), app, asked(length)); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		got := strings.Join(strings.Fields(out.String()), " ")
+		for _, want := range []string{
+			"KNOWN AS DATABASE MATCH 155.500000MHz",
+			"Pocahontas County / Sheriff / Dispatch Pocahontas / Sheriff / Dispatch (strong)",
+			"- WV SIRN / Marlinton (possible) 151.000000MHz",
+			"- - - -",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("wanted %q in:\n%s", want, out)
+			}
+		}
+	})
+
+	// Verify losing the database during a sweep costs the names and no more
+	t.Run("LookupFails", func(t *testing.T) {
+		r := newRadio()
+		r.location = "38.433056,-79.839722,10.0"
+		app, out, notes := quiet(t, r)
+		dir := withDatabase(t, app)
+		r.before = func(command string) (string, error, bool) {
+			if strings.HasPrefix(command, "JPM,CDIS_MODE") {
+				_ = os.RemoveAll(dir)
+			}
+			return "", nil, false
+		}
+		if err := run(context.Background(), app, asked(length)); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		if !strings.Contains(notes.String(), "were not looked up") || strings.Contains(out.String(), "DATABASE MATCH") ||
+			!strings.Contains(out.String(), "155.500000MHz") {
+			t.Errorf("wrote %q and said %q", out, notes)
 		}
 	})
 

@@ -370,9 +370,11 @@ Interrupting a command with Ctrl-C exits with status `1` and prints nothing.
 - [`avoid`](commands/avoid.md): skip a system, department, site or channel, and list what is being skipped.
 - [`backlight`](commands/backlight.md) — report whether the scanner is lit, switch it on or off, and choose whether the keypad lights with it.
 - [`battery`](commands/battery.md) — report the scanner's battery charge.
-- [`backup`](commands/backup.md) — copy the scanner's memory card to this computer. The only command that does not use the serial port, and the only one that works while the scanner is in mass storage mode.
+- [`backup`](commands/backup.md) — copy the scanner's memory card to this computer. It reads the card instead of the serial port, so it needs the scanner in mass storage mode.
+- [`database`](commands/database.md): copy the radio database from the memory card, or from a backup, and report how old the copy is.
 - [`colors`](commands/colors.md) — report the text and background color of every area of a screen layout, where each area sits on the screen, and change either color.
 - [`discover`](commands/discover.md): sweep a range of frequencies and list the ones in use.
+- [`identify`](commands/identify.md): list who is likely to be using a frequency.
 - [`display`](commands/display.md) — report whether the scanner draws its screen in color, and switch it between color and black and white.
 - [`channels`](commands/channels.md) — list the channels in a department, with the frequency or talkgroup each receives.
 - [`clock`](commands/clock.md) — report or correct the scanner's date and time.

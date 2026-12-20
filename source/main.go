@@ -29,6 +29,7 @@ import (
 	"github.com/albeebe/radiocli/internal/commands/colors"
 	"github.com/albeebe/radiocli/internal/commands/config"
 	"github.com/albeebe/radiocli/internal/commands/daemon"
+	"github.com/albeebe/radiocli/internal/commands/database"
 	"github.com/albeebe/radiocli/internal/commands/departments"
 	"github.com/albeebe/radiocli/internal/commands/devices"
 	"github.com/albeebe/radiocli/internal/commands/discover"
@@ -37,6 +38,7 @@ import (
 	"github.com/albeebe/radiocli/internal/commands/headphone"
 	"github.com/albeebe/radiocli/internal/commands/hold"
 	"github.com/albeebe/radiocli/internal/commands/hunt"
+	"github.com/albeebe/radiocli/internal/commands/identify"
 	"github.com/albeebe/radiocli/internal/commands/key"
 	"github.com/albeebe/radiocli/internal/commands/location"
 	"github.com/albeebe/radiocli/internal/commands/menu"
@@ -77,6 +79,7 @@ var commands = []func(*appcontext.App) *cobra.Command{
 	colors.New,
 	config.New,
 	daemon.New,
+	database.New,
 	departments.New,
 	devices.New,
 	discover.New,
@@ -85,6 +88,7 @@ var commands = []func(*appcontext.App) *cobra.Command{
 	headphone.New,
 	hold.New,
 	hunt.New,
+	identify.New,
 	key.New,
 	location.New,
 	menu.New,

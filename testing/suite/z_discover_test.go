@@ -23,6 +23,7 @@ type discoverReport struct {
 		Hits      int      `json:"hits"`
 		Known     []string `json:"known"`
 	} `json:"found"`
+	Checked *bool  `json:"databaseChecked"`
 	LeftOut *int   `json:"leftOut"`
 	Session string `json:"session"`
 }
@@ -55,6 +56,9 @@ func TestDiscover(t *testing.T) {
 		if !strings.HasPrefix(f.Frequency, "162.") || f.Hits < 1 || f.Known == nil {
 			t.Errorf("reported %+v, wanted a frequency in the range with its hits", f)
 		}
+	}
+	if report.Checked == nil {
+		t.Error("the report does not say whether a database was used")
 	}
 	if report.LeftOut == nil {
 		t.Error("leftOut is missing, though --new was given")

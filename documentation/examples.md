@@ -32,8 +32,8 @@ The examples on the rest of this page assume one scanner. With more, add
 `--device` to every command that touches the radio. The ones that have no use
 for it are `devices` and
 `audio`, which look at this computer rather than at a scanner, `version`,
-`config` and `update`, which are about the tool itself, `backup`, which reads the
-memory card instead of the serial port, and `colors palette`, which prints a
+`config` and `update`, which are about the tool itself, `backup` and
+`database`, which read the memory card instead of the serial port, and `colors palette`, which prints a
 built-in table.
 
 ## What is it doing right now
@@ -267,6 +267,15 @@ radiocli discover delete "RC 1215-134210" --yes   # and remove it         (write
 `KNOWN AS` names the channel when the frequency is already in a list you are
 scanning. Stop early with Ctrl-C and it still prints what it found. The scanner
 goes back to scanning afterwards, and nothing is left on it without `--keep`.
+
+To get names for the rest, copy the scanner's radio database to your computer
+once. `discover` then names the likeliest user of each frequency, and `identify`
+looks one up at any time:
+
+```
+radiocli database import --from ~/sds150-backup   # from a backup, or leave --from out to read the card
+radiocli identify 155.295 --tone "CTCSS 192.8Hz"  # who is likely to be using it
+```
 
 ## Listening to the weather
 

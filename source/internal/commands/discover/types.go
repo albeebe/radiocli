@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/albeebe/radiocli/internal/device"
+	"github.com/albeebe/radiocli/internal/hpdb"
 )
 
 // conventionalKind is the scanner's word for a system that is not trunked.
@@ -200,6 +201,11 @@ type found struct {
 	// scanned, as "system / department / channel". It is empty when it is in
 	// none of them.
 	Known []string `json:"known"`
+
+	// Database is the likeliest user of the frequency according to the imported
+	// database. It is absent when nothing there is likely, and when none has
+	// been imported.
+	Database *hpdb.Match `json:"database,omitempty"`
 }
 
 // heard is what was measured on one frequency while the sweep ran.
@@ -207,6 +213,12 @@ type heard struct {
 	duration time.Duration // How long a signal was present
 	tone     string        // The last tone or code decoded, empty for none
 	signal   *int          // The strongest reading, nil when there was none
+}
+
+// lookup is what is needed to put names to frequencies.
+type lookup struct {
+	database *hpdb.Database // The imported database
+	from     hpdb.Position  // Where the scanner is
 }
 
 // options are what a run was asked to do.
@@ -234,6 +246,9 @@ type report struct {
 
 	// Found is every frequency heard, busiest first.
 	Found []found `json:"found"`
+
+	// Looked is whether the frequencies were looked up in the imported database.
+	Looked bool `json:"databaseChecked"`
 
 	// LeftOut is how many more were heard and left out of Found for being
 	// known already. It is null unless that was asked for.

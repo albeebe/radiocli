@@ -17,6 +17,8 @@ import (
 	"github.com/albeebe/radiocli/internal/portlock"   // one invocation per scanner
 	"github.com/albeebe/radiocli/internal/broker"     // several processes, one scanner
 	"github.com/albeebe/radiocli/internal/catalog"    // the XML the scanner answers lists with
+	"github.com/albeebe/radiocli/internal/card"       // finding the scanner's memory card
+	"github.com/albeebe/radiocli/internal/hpdb"       // the imported radio database
 	"github.com/albeebe/radiocli/internal/menus"      // reading and rendering a menu
 	"github.com/albeebe/radiocli/internal/navigate"   // walking to where memory lives
 	"github.com/albeebe/radiocli/internal/textinput"  // filling in a text entry screen
