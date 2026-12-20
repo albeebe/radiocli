@@ -103,6 +103,7 @@ var All = [][]string{
 	{"hunt"},
 	{"key"},
 	{"location"},
+	{"location", "current"},
 	{"location", "gps"},
 	{"location", "set"},
 	{"menu"},

@@ -856,6 +856,29 @@ Neither readout is a menu. With GPS switched off, `See GPS Information` draws
 one status line and `See Satellite Signal` draws only its title, which is the
 screen saying there is nothing to show rather than failing.
 
+With it on, `See GPS Information` reads `Status: GPS Enabled` with `Acquiring...`
+below it until the receiver has a position, then:
+
+```
+GPS Information
+
+Status: Valid
+Satellites: 6
+Lat :  38°25'59.00   N
+Lon : 079°50'23.00   W
+UTC Date : 20 Dec. 2026
+UTC Time : 15:28.36
+```
+
+The degree sign is the control byte `0x05`. This is the only place that says
+whether a position came from the receiver: `LCR` reports the position in use
+either way, and is refused while the screen is up. It can drop back to
+`Acquiring...` for a few seconds after the first `Valid`.
+
+`MSI` answers as though the scanner were in no menu while this screen is up, so
+anything that checks that before pressing its way out stays stuck on it. One
+press of the menu key goes back to the GPS menu, which reports itself normally.
+
 ---
 
 ## Display Options

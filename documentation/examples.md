@@ -99,6 +99,7 @@ Naming lists means **only** those. Everything else is switched off.
 
 ```
 radiocli location                                      # position and radius
+radiocli location current                              # where it really is, by GPS
 radiocli location set 24944                            # point it at a zip     (writes)
 radiocli location set 24944 --range 5                  # tighter radius        (writes)
 radiocli location set --position 38.433056,-79.839722  # an exact position     (writes)
@@ -108,8 +109,11 @@ radiocli location gps --off                            # stop following it     (
 radiocli location gps --status                         # is it following it?
 ```
 
-Three things worth knowing, because they surprise people:
+Four things worth knowing, because they surprise people:
 
+- **`location` is not where the scanner is.** It is the position being scanned
+  around, which can be an old zip. `location current` asks the GPS, which can
+  take several minutes, and puts everything back afterwards.
 - **Setting a zip switches the GPS off.** That is why the position stays put.
   `location gps` is the way back.
 - **The zip cannot be read back.** The scanner keeps the position, not the zip

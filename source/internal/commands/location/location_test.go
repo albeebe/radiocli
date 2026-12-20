@@ -80,6 +80,12 @@ func (c *stubConn) Execute(ctx context.Context, command string) (string, error) 
 			return "", errors.New("the screen cannot be read")
 		}
 
+		// A GPS screen is drawn in full, with nothing highlighted.
+		if strings.HasPrefix(name, gpsScreen) {
+			lines := strings.Split(name, "\n")
+			return strings.Repeat("0", len(lines)) + "," + strings.Join(lines, ",,") + ",", nil
+		}
+
 		// One line, in the small font, holding the name and marked highlighted.
 		return "0," + name + ",*", nil
 	}
@@ -165,7 +171,7 @@ func TestNew(t *testing.T) {
 			t.Error("the command has no help text")
 		}
 
-		for _, want := range []string{"set", "gps"} {
+		for _, want := range []string{"current", "set", "gps"} {
 			found := false
 			for _, sub := range cmd.Commands() {
 				if sub.Name() == want {
@@ -201,11 +207,12 @@ func TestNew(t *testing.T) {
 
 // Test_newGPS tests the newGPS function with 100% coverage.
 //
-// Coverage: 100% (2 test cases covering all branches)
+// Coverage: 100% (3 test cases covering all branches)
 //
 // Test cases:
-//   - Wiring: the subcommand is named and carries its three flags
+//   - Wiring: the subcommand is named and carries its flags
 //   - Runs: running the subcommand reaches the scanner
+//   - TimeoutAlone: --timeout without --wait is refused
 func Test_newGPS(t *testing.T) {
 	// Verify that the subcommand is named and carries the flags it offers
 	t.Run("Wiring", func(t *testing.T) {
@@ -214,7 +221,7 @@ func Test_newGPS(t *testing.T) {
 		if cmd.Name() != "gps" {
 			t.Errorf("the subcommand is %q, wanted %q", cmd.Name(), "gps")
 		}
-		for _, flag := range []string{"wait", "off", "status"} {
+		for _, flag := range []string{"wait", "timeout", "off", "status"} {
 			if cmd.Flags().Lookup(flag) == nil {
 				t.Errorf("the subcommand has no --%s flag", flag)
 			}
@@ -231,6 +238,18 @@ func Test_newGPS(t *testing.T) {
 
 		if err := cmd.RunE(cmd, nil); err == nil {
 			t.Error("expected an error when no scanner was named, got none")
+		}
+	})
+
+	// Verify that a timeout with nothing to wait for is refused
+	t.Run("TimeoutAlone", func(t *testing.T) {
+		cmd := newGPS(appcontext.New())
+		cmd.SetArgs([]string{"--timeout", "5s"})
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+
+		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "pass --wait as well") {
+			t.Errorf("expected --timeout alone to be refused, got: %v", err)
 		}
 	})
 }
@@ -402,73 +421,6 @@ func Test_answerPrompts(t *testing.T) {
 
 		if err := answerPrompts(context.Background(), app, device.New(conn), "12345"); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
-		}
-	})
-}
-
-// Test_awaitFix tests the awaitFix function with 100% coverage.
-//
-// Coverage: 100% (4 test cases covering all branches)
-//
-// Test cases:
-//   - Moved: a position that has moved is reported as the receiver's own
-//   - Cancelled: a read refused while the context is over is reported
-//   - Refused: reads the scanner refuses are waited through and then given up on
-//   - Waits: a position that stays put waits, and stops when the context does
-func Test_awaitFix(t *testing.T) {
-	before := report{Latitude: 38.420800, Longitude: -79.797200, Range: 10}
-
-	// Verify that a position that has moved is reported straight away
-	t.Run("Moved", func(t *testing.T) {
-		conn := &stubConn{values: map[string][]string{"LCR": {"38.500000,-79.500000,10.0"}}}
-
-		latest, moved, err := awaitFix(context.Background(), device.New(conn), before)
-		if err != nil {
-			t.Fatalf("expected no error, got: %v", err)
-		}
-		if !moved {
-			t.Error("expected the position to have moved, it had not")
-		}
-		if latest.Latitude != 38.5 {
-			t.Errorf("got latitude %v, wanted the one the receiver found", latest.Latitude)
-		}
-	})
-
-	// Verify that a read refused after the context is over reports the context
-	t.Run("Cancelled", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-		conn := &stubConn{fail: map[string]error{"LCR": errors.New("the scanner is still settling")}}
-
-		if _, _, err := awaitFix(ctx, device.New(conn), before); err == nil {
-			t.Error("expected an error when the context is over, got none")
-		}
-	})
-
-	// Verify that reads the scanner refuses are tried again and then given up on
-	t.Run("Refused", func(t *testing.T) {
-		conn := &stubConn{fail: map[string]error{"LCR": errors.New("the scanner is still settling")}}
-
-		latest, moved, err := awaitFix(context.Background(), device.New(conn), before)
-		if err != nil {
-			t.Fatalf("expected no error, got: %v", err)
-		}
-		if moved {
-			t.Error("expected the position not to have moved, it had")
-		}
-		if latest != (report{}) {
-			t.Errorf("expected nothing read, got: %v", latest)
-		}
-	})
-
-	// Verify that a position that stays put waits, and gives up when the context does
-	t.Run("Waits", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), fixInterval+200*time.Millisecond)
-		defer cancel()
-		conn := &stubConn{values: map[string][]string{"LCR": {"38.420800,-79.797200,10.0"}}}
-
-		if _, _, err := awaitFix(ctx, device.New(conn), before); err == nil {
-			t.Error("expected an error when the context runs out, got none")
 		}
 	})
 }
@@ -1110,13 +1062,13 @@ func Test_run(t *testing.T) {
 //   - Status: reporting the setting is handed to the reader
 //   - Off: switching the GPS off is handed to the other command
 //   - DeviceError: a scanner that was never named is reported
-//   - ReadError: a position that cannot be read first is reported
+//   - NoTimeout: a wait of no time at all is refused
 //   - SetError: a setting that cannot be reached is reported
 //   - ConfirmError: a setting that did not take is reported
 //   - Wait: a receiver that finds the scanner is waited for
 //   - LatestError: a position that cannot be read afterwards is reported
 //   - JSON: the position is encoded when JSON was asked for
-//   - Text: a position that has not moved yet is said to be the one set by hand
+//   - Text: a position that has not moved yet is said not to be the receiver's own
 func Test_runGPS(t *testing.T) {
 	// Builds an app writing to buffers, with the fake scanner installed.
 	appWith := func(conn *stubConn) (*appcontext.App, *bytes.Buffer, *bytes.Buffer) {
@@ -1128,13 +1080,16 @@ func Test_runGPS(t *testing.T) {
 	}
 
 	// The walk to the setting, twice: once to set it and once to read it back.
+	// Then the look at the GPS screen, which finds nothing or a position.
 	walk := []string{gpsMenu, setGPSFunction, gpsEnable, gpsMenu, setGPSFunction, gpsEnable}
+	finding := append(walk[:len(walk):len(walk)], gpsMenu, gpsInformation, acquiring, gpsMenu)
+	found := append(walk[:len(walk):len(walk)], gpsMenu, gpsInformation, fixed, gpsMenu)
 
 	// Verify that switching the setting and only reading it cannot both be asked for
 	t.Run("OffAndStatus", func(t *testing.T) {
 		app, _, _ := appWith(&stubConn{})
 
-		if err := runGPS(context.Background(), app, false, true, true); err == nil {
+		if err := runGPS(context.Background(), app, false, true, true, time.Minute); err == nil {
 			t.Error("expected an error when --off and --status are both given, got none")
 		}
 	})
@@ -1143,7 +1098,7 @@ func Test_runGPS(t *testing.T) {
 	t.Run("WaitAndStatus", func(t *testing.T) {
 		app, _, _ := appWith(&stubConn{})
 
-		if err := runGPS(context.Background(), app, true, false, true); err == nil {
+		if err := runGPS(context.Background(), app, true, false, true, time.Minute); err == nil {
 			t.Error("expected an error when --wait and --status are both given, got none")
 		}
 	})
@@ -1152,7 +1107,7 @@ func Test_runGPS(t *testing.T) {
 	t.Run("WaitAndOff", func(t *testing.T) {
 		app, _, _ := appWith(&stubConn{})
 
-		if err := runGPS(context.Background(), app, true, true, false); err == nil {
+		if err := runGPS(context.Background(), app, true, true, false, time.Minute); err == nil {
 			t.Error("expected an error when --wait and --off are both given, got none")
 		}
 	})
@@ -1164,7 +1119,7 @@ func Test_runGPS(t *testing.T) {
 			values:  map[string][]string{"LCR": {"38.420800,-79.797200,10.0"}},
 		})
 
-		if err := runGPS(context.Background(), app, false, false, true); err != nil {
+		if err := runGPS(context.Background(), app, false, false, true, time.Minute); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
 		if !strings.Contains(out.String(), "gps:") {
@@ -1179,7 +1134,7 @@ func Test_runGPS(t *testing.T) {
 			values:  map[string][]string{"LCR": {"38.420800,-79.797200,10.0"}},
 		})
 
-		if err := runGPS(context.Background(), app, false, true, false); err != nil {
+		if err := runGPS(context.Background(), app, false, true, false, time.Minute); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
 		if !strings.Contains(out.String(), "fixed") {
@@ -1192,17 +1147,17 @@ func Test_runGPS(t *testing.T) {
 		app := appcontext.New()
 		app.Stdout, app.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
 
-		if err := runGPS(context.Background(), app, false, false, false); err == nil {
+		if err := runGPS(context.Background(), app, false, false, false, time.Minute); err == nil {
 			t.Error("expected an error when no scanner was named, got none")
 		}
 	})
 
-	// Verify that a position that cannot be read first is reported
-	t.Run("ReadError", func(t *testing.T) {
-		app, _, _ := appWith(&stubConn{fail: map[string]error{"LCR": errors.New("the port is gone")}})
+	// Verify that a wait of no time at all is refused before anything is asked
+	t.Run("NoTimeout", func(t *testing.T) {
+		app, _, _ := appWith(&stubConn{})
 
-		if err := runGPS(context.Background(), app, false, false, false); err == nil {
-			t.Error("expected an error when the position cannot be read, got none")
+		if err := runGPS(context.Background(), app, true, false, false, 0); err == nil {
+			t.Error("expected an error when the wait is zero, got none")
 		}
 	})
 
@@ -1213,7 +1168,7 @@ func Test_runGPS(t *testing.T) {
 			values:  map[string][]string{"LCR": {"38.420800,-79.797200,10.0"}},
 		})
 
-		if err := runGPS(context.Background(), app, false, false, false); err == nil {
+		if err := runGPS(context.Background(), app, false, false, false, time.Minute); err == nil {
 			t.Error("expected an error when the setting cannot be reached, got none")
 		}
 	})
@@ -1225,57 +1180,49 @@ func Test_runGPS(t *testing.T) {
 			values:  map[string][]string{"LCR": {"38.420800,-79.797200,10.0"}},
 		})
 
-		if err := runGPS(context.Background(), app, false, false, false); err == nil {
+		if err := runGPS(context.Background(), app, false, false, false, time.Minute); err == nil {
 			t.Error("expected an error when the setting did not take, got none")
 		}
 	})
 
-	// Verify that --wait sits through the receiver finding the scanner
+	// Verify that --wait reports the position the receiver found
 	t.Run("Wait", func(t *testing.T) {
 		app, out, notes := appWith(&stubConn{
-			screens: walk,
-			values: map[string][]string{"LCR": {
-				"38.420800,-79.797200,10.0",
-				"38.500000,-79.500000,10.0",
-			}},
-		})
-
-		if err := runGPS(context.Background(), app, true, false, false); err != nil {
-			t.Fatalf("expected no error, got: %v", err)
-		}
-		if !strings.Contains(out.String(), "38.500000") {
-			t.Errorf("expected the position the receiver found, got: %q", out.String())
-		}
-		if strings.Contains(notes.String(), "set by hand") {
-			t.Errorf("expected no note about a position set by hand, got: %q", notes.String())
-		}
-	})
-
-	// Verify that a wait the context puts an end to is reported
-	t.Run("WaitError", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-		defer cancel()
-		app, _, _ := appWith(&stubConn{
-			screens: walk,
+			screens: found,
 			values:  map[string][]string{"LCR": {"38.420800,-79.797200,10.0"}},
 		})
 
-		if err := runGPS(ctx, app, true, false, false); err == nil {
-			t.Error("expected an error when the context runs out while waiting, got none")
+		if err := runGPS(context.Background(), app, true, false, false, time.Minute); err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		if !strings.Contains(out.String(), "38.433056") || !strings.Contains(out.String(), "fix:       yes") {
+			t.Errorf("expected the position the receiver found, got: %q", out.String())
+		}
+		if notes.Len() != 0 {
+			t.Errorf("expected no note about having no fix, got: %q", notes.String())
+		}
+	})
+
+	// Verify that a GPS screen that cannot be reached is reported
+	t.Run("WaitError", func(t *testing.T) {
+		app, _, _ := appWith(&stubConn{
+			screens: append(walk[:len(walk):len(walk)], ""),
+			values:  map[string][]string{"LCR": {"38.420800,-79.797200,10.0"}},
+		})
+
+		if err := runGPS(context.Background(), app, true, false, false, time.Minute); err == nil {
+			t.Error("expected an error when the GPS screen cannot be reached, got none")
 		}
 	})
 
 	// Verify that a position that cannot be read afterwards is reported
 	t.Run("LatestError", func(t *testing.T) {
 		app, _, _ := appWith(&stubConn{
-			screens: walk,
-			values:  map[string][]string{"LCR": {"38.420800,-79.797200,10.0", ""}},
-			fail:    map[string]error{},
+			screens: finding,
+			fail:    map[string]error{"LCR": errors.New("the port is gone")},
 		})
 
-		// The second read answers with nothing at all, which is too few fields
-		// to be a position.
-		if err := runGPS(context.Background(), app, false, false, false); err == nil {
+		if err := runGPS(context.Background(), app, false, false, false, time.Minute); err == nil {
 			t.Error("expected an error when the position cannot be read back, got none")
 		}
 	})
@@ -1283,38 +1230,41 @@ func Test_runGPS(t *testing.T) {
 	// Verify that asking for JSON encodes the position rather than printing it
 	t.Run("JSON", func(t *testing.T) {
 		app, out, _ := appWith(&stubConn{
-			screens: walk,
+			screens: finding,
 			values:  map[string][]string{"LCR": {"38.420800,-79.797200,10.0"}},
 		})
 		app.Config.Output = appcontext.OutputJSON
 
-		if err := runGPS(context.Background(), app, false, false, false); err != nil {
+		if err := runGPS(context.Background(), app, false, false, false, time.Minute); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
 
-		var latest report
+		var latest gpsReport
 		if err := json.Unmarshal(out.Bytes(), &latest); err != nil {
 			t.Fatalf("the output is not JSON: %v", err)
 		}
 		if latest.Range != 10 {
 			t.Errorf("expected the range in the JSON, got: %v", latest)
 		}
+		if latest.Fix || !strings.Contains(out.String(), `"fix": false`) {
+			t.Errorf("expected the JSON to say there is no fix, got: %s", out.String())
+		}
 	})
 
-	// Verify that a position that has not moved yet is said to be the one set by hand
+	// Verify that a position that has not moved yet is said not to be the receiver's own
 	t.Run("Text", func(t *testing.T) {
 		app, out, notes := appWith(&stubConn{
-			screens: walk,
+			screens: finding,
 			values:  map[string][]string{"LCR": {"38.420800,-79.797200,10.0"}},
 		})
 
-		if err := runGPS(context.Background(), app, false, false, false); err != nil {
+		if err := runGPS(context.Background(), app, false, false, false, time.Minute); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
 		if !strings.Contains(out.String(), "source:    GPS") {
 			t.Errorf("expected the source to be reported, got: %q", out.String())
 		}
-		if !strings.Contains(notes.String(), "set by hand") {
+		if !strings.Contains(notes.String(), "has not found its position yet") {
 			t.Errorf("expected a note that the receiver has not found the scanner, got: %q", notes.String())
 		}
 	})
@@ -1322,11 +1272,11 @@ func Test_runGPS(t *testing.T) {
 	// Verify that a scanner holding no range says so rather than printing a zero
 	t.Run("NoRange", func(t *testing.T) {
 		app, out, _ := appWith(&stubConn{
-			screens: walk,
+			screens: finding,
 			values:  map[string][]string{"LCR": {"38.420800,-79.797200,0.0"}},
 		})
 
-		if err := runGPS(context.Background(), app, false, false, false); err != nil {
+		if err := runGPS(context.Background(), app, false, false, false, time.Minute); err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
 		if !strings.Contains(out.String(), "none set") {
@@ -2087,7 +2037,7 @@ func Test_settled(t *testing.T) {
 	})
 }
 
-// Test_toGPSFunction tests the toGPSFunction function with 100% coverage.
+// Test_toGPSEntry tests the toGPSEntry function with 100% coverage.
 //
 // Coverage: 100% (4 test cases covering all branches)
 //
@@ -2096,12 +2046,12 @@ func Test_settled(t *testing.T) {
 //   - GPSMenuError: a top menu with no GPS entry is reported
 //   - SettingError: a GPS menu with no function entry is reported
 //   - Success: the scanner lands on the setting
-func Test_toGPSFunction(t *testing.T) {
+func Test_toGPSEntry(t *testing.T) {
 	// Verify that a top menu that will not open is reported
 	t.Run("OpenMenuError", func(t *testing.T) {
 		conn := &stubConn{fail: map[string]error{"MNU,TOP,": errors.New("the scanner refused the jump")}}
 
-		err := toGPSFunction(context.Background(), device.New(conn))
+		err := toGPSEntry(context.Background(), device.New(conn), setGPSFunction)
 		if err == nil {
 			t.Fatal("expected an error when the top menu will not open, got none")
 		}
@@ -2114,7 +2064,7 @@ func Test_toGPSFunction(t *testing.T) {
 	t.Run("GPSMenuError", func(t *testing.T) {
 		conn := &stubConn{screens: []string{""}}
 
-		err := toGPSFunction(context.Background(), device.New(conn))
+		err := toGPSEntry(context.Background(), device.New(conn), setGPSFunction)
 		if err == nil {
 			t.Fatal("expected an error when the GPS menu cannot be found, got none")
 		}
@@ -2127,7 +2077,7 @@ func Test_toGPSFunction(t *testing.T) {
 	t.Run("SettingError", func(t *testing.T) {
 		conn := &stubConn{screens: []string{gpsMenu, ""}}
 
-		err := toGPSFunction(context.Background(), device.New(conn))
+		err := toGPSEntry(context.Background(), device.New(conn), setGPSFunction)
 		if err == nil {
 			t.Fatal("expected an error when the setting cannot be found, got none")
 		}
@@ -2140,7 +2090,7 @@ func Test_toGPSFunction(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		conn := &stubConn{screens: []string{gpsMenu, setGPSFunction}}
 
-		if err := toGPSFunction(context.Background(), device.New(conn)); err != nil {
+		if err := toGPSEntry(context.Background(), device.New(conn), setGPSFunction); err != nil {
 			t.Errorf("expected no error, got: %v", err)
 		}
 	})
