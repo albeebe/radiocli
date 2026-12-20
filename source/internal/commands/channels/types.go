@@ -43,11 +43,22 @@ const (
 // the entry screen this command has just committed.
 const existsPrompt = "Exists"
 
+// The two settings on the priority screen, as the scanner spells them.
+const (
+	priorityOff = "Off"
+	priorityOn  = "On"
+)
+
 // refusedPrompt is what the scanner puts under its reason when it will not take
 // what was entered: "Bad TGID" for a talkgroup in the wrong form, "Out of Band"
 // for a frequency it cannot receive. The reason is quoted rather than matched,
 // so a firmware with another one is still reported.
 const refusedPrompt = "Press Any Key"
+
+// setPriority is the entry on a channel's own menu that marks it as a priority
+// channel, and the title of the screen it opens. A conventional channel and a
+// talkgroup both have it.
+const setPriority = "Set Priority"
 
 // talkgroupPrefix marks the positional argument as a talkgroup rather than a
 // frequency. It is the same spelling the scanner uses when it reports one.
@@ -67,4 +78,20 @@ type channel struct {
 	// there is no frequency of its own: the system shares a pool of them and
 	// hands one out per transmission.
 	Talkgroup string `json:"talkgroup,omitempty"`
+}
+
+// priorityReport is whether one channel is a priority channel, as the priority
+// subcommand reports it.
+type priorityReport struct {
+	// Name is what the channel is called, as the scanner spells it.
+	Name string `json:"name"`
+
+	// Index is how the scanner names the channel in other requests.
+	Index string `json:"index"`
+
+	// In is the name of the department that holds it.
+	In string `json:"in"`
+
+	// Priority reports whether it is a priority channel.
+	Priority bool `json:"priority"`
 }

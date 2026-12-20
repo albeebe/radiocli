@@ -37,7 +37,7 @@ import (
 //
 // Returns:
 //   - *cobra.Command that lists a department's channels, carrying the --names
-//     flag and the new, rename and delete subcommands
+//     flag and the new, rename, priority and delete subcommands
 func New(app *appcontext.App) *cobra.Command {
 	var names bool
 
@@ -58,7 +58,7 @@ func New(app *appcontext.App) *cobra.Command {
 		},
 	}
 
-	cmd.AddCommand(newNew(app), newRename(app), newDelete(app))
+	cmd.AddCommand(newNew(app), newRename(app), newPriority(app), newDelete(app))
 
 	cmd.Flags().BoolVar(&names, "names", false,
 		"list the names only, without opening each channel to read its frequency")

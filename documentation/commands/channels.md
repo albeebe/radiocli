@@ -30,6 +30,7 @@ one answers is decided by the system above it.
 radiocli channels <department> [flags]
 radiocli channels new <department> <frequency|TGID:id> <name> [flags]
 radiocli channels rename <department> <name> <new-name> [flags]
+radiocli channels priority <department> <channel> [on|off] [flags]
 radiocli channels delete <department> <name> --yes [flags]
 ```
 
@@ -359,6 +360,66 @@ The channel is read back afterwards to confirm the new name is there.
 
 **This stops the scanner scanning**, and returns it when finished.
 
+## `channels priority`
+
+`priority` reports whether one channel is a priority channel:
+
+```
+$ radiocli channels priority "CASS FIRE" DISPATCH
+priority: off
+```
+
+Adding `on` or `off` changes it:
+
+```
+$ radiocli channels priority "CASS FIRE" DISPATCH on
+priority: on
+```
+
+| Parameter | Required | Default | Description |
+| --------- | -------- | ------- | ----------- |
+| `<department>` | Yes | none | The department holding the channel, by index or by name, from [`departments`](departments.md). |
+| `<channel>` | Yes | none | The channel, by name or by index. A name is matched without regard to case. |
+| `on` or `off` | No | none | The setting to give the channel, in any case. Left out, the setting is reported and nothing is changed. |
+
+**Priority scan has to be on for the mark to do anything.** The scanner can break
+off from what it is doing to check its priority channels, and whether it does is
+a separate setting: `Set Priority` in the scanner's own `Priority Scan` menu,
+which takes `Off`, `Priority DND` or `Priority Scan`. This command marks the
+channel and leaves that setting alone.
+
+It works on a talkgroup the same way as on a frequency. The setting is stored on
+the channel, and stays until it is changed again.
+
+The channel is read back after a change to confirm it. A channel that is already
+set as asked is not written to, which is not an error.
+
+Under `--output json`, both forms print one object:
+
+```
+$ radiocli channels priority "CASS FIRE" DISPATCH on -o json
+{
+  "name": "DISPATCH",
+  "index": "149",
+  "in": "CASS FIRE",
+  "priority": true
+}
+```
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `name` | string | The channel's name, as the scanner holds it. |
+| `index` | string | How the scanner names the channel in other requests. |
+| `in` | string | The name of the department that holds it. |
+| `priority` | boolean | Whether it is a priority channel, after any change. |
+
+`channels` does not list this setting, because the scanner leaves it out of its
+channel lists. It is read from the channel's own menu instead.
+
+**This stops the scanner scanning**, and returns it when finished. Reporting the
+setting does so as well as changing it. A scanner held on one channel is
+released.
+
 ## `channels delete`
 
 `delete` removes one channel from a department:
@@ -455,6 +516,12 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: "<value>" is not a frequency the scanner's screen would accept: write it in megahertz, as 155.475, or write a talkgroup as TGID:9051` | The frequency is a number, but carries a sign or an exponent, and the entry screen has keys for digits and a decimal point alone. | Write the same frequency in plain digits. Nothing was created. |
 | `error: looking for "Edit Name" on the channel's menu: <detail>` | The rename screen was not found. Nothing was changed. | The menu is not laid out as expected, which a firmware change could cause. Run [`screen`](screen.md) with the channel's menu open to see what it holds. |
 | `error: typing the new name: <detail>` | A character would not go in. Nothing was saved, and the old name stands. | Run [`scan`](scan.md) to leave the entry screen, then try again. |
+| `error: accepts between 2 and 3 arg(s), received 1` | `priority` was given a department and no channel. | Name the channel as well. |
+| `error: invalid priority "<value>": want on or off` | The last argument to `priority` is neither. | Use `on` or `off`, or leave it out to see the setting. Nothing was changed. |
+| `error: no channel is called "<name>": the scanner has ...` | `priority` found no channel by that name in the department. | Use one of the names in the message. Nothing was changed. |
+| `error: opening the channel's menu: <detail>` | The scanner would not open the menu `priority` reads. | Run [`scan`](scan.md) and try again. Nothing was changed. |
+| `error: looking for "Set Priority" on the channel's menu: <detail>` | That entry was not found. | The menu is not laid out as expected, which a firmware change could cause. Run [`screen`](screen.md) with the channel's menu open to see what it holds. |
+| `error: the scanner accepted the change but still reports the priority as "<value>"` | The change to a channel's priority did not take. | Try again, and run with `--verbose` to see the raw exchange if it keeps happening. |
 
 When something fails partway, the scanner is returned to scanning before the
 error is reported, so a failed listing does not leave it parked in a menu.

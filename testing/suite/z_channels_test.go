@@ -257,6 +257,65 @@ func TestChannelsRename(t *testing.T) {
 	})
 }
 
+// TestChannelsPriority marks a channel as a priority channel and unmarks it.
+//
+// Two channels, because the setting is reached through a menu: opening the wrong
+// channel's would read as correct with only one to open.
+func TestChannelsPriority(t *testing.T) {
+	made := scratch(t)
+	t.Cleanup(func() { mustRun(t, "scan") })
+
+	marked := func(t *testing.T, args ...string) bool {
+		t.Helper()
+		var got struct {
+			Name     string `json:"name"`
+			In       string `json:"in"`
+			Priority bool   `json:"priority"`
+		}
+		mustJSON(t, &got, append([]string{"channels", "priority", made.department}, args...)...)
+		if got.Name != args[0] || got.In != made.department {
+			t.Errorf("asked about %q in %q and was told about %+v", args[0], made.department, got)
+		}
+		return got.Priority
+	}
+
+	first, second := made.channels[0], made.channels[1]
+	t.Cleanup(func() { mustRun(t, "channels", "priority", made.department, first, "off") })
+
+	if marked(t, first) {
+		t.Errorf("%q is a priority channel before being made one", first)
+	}
+
+	t.Run("switching it on", func(t *testing.T) {
+		if !marked(t, first, "on") || !marked(t, first) {
+			t.Errorf("%q is not a priority channel after switching it on", first)
+		}
+		if marked(t, second) {
+			t.Errorf("switching on %q switched on %q as well", first, second)
+		}
+	})
+
+	t.Run("switching it off", func(t *testing.T) {
+		if marked(t, first, "off") || marked(t, first) {
+			t.Errorf("%q is still a priority channel after switching it off", first)
+		}
+	})
+
+	t.Run("printing it as text", func(t *testing.T) {
+		if res := mustRun(t, "channels", "priority", made.department, first); res.stdout != "priority: off\n" {
+			t.Errorf("it printed %q", res.stdout)
+		}
+	})
+
+	t.Run("a setting that is neither on nor off", func(t *testing.T) {
+		mustFail(t, "want on or off", "channels", "priority", made.department, first, "maybe")
+	})
+
+	t.Run("a channel the department does not hold", func(t *testing.T) {
+		mustFail(t, "no channel is called", "channels", "priority", made.department, "NO SUCH CHANNEL")
+	})
+}
+
 // TestChannelsDelete_SimilarNames checks that a channel whose name is the start
 // of another channel's name is still told apart from it.
 //

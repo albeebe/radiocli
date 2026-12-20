@@ -357,7 +357,15 @@ Below `New System` the memory tree carries on: system, then department, then
 channel, each with its own menu. The channel menu at the bottom has fourteen
 entries: Edit Name, Edit Frequency, Set Audio Type, Set Channel Number Tag, Set
 Modulation, Set Attenuator, Set Service Type, Set Delay Time, Set Priority, Set
-Alert, Set Avoid, Volume Offset, Delete Channel, New Channel.
+Alert, Set Avoid, Volume Offset, Delete Channel, New Channel. A talkgroup's has
+eleven: it has Edit TGID in place of Edit Frequency, and no Set Audio Type, Set
+Modulation or Set Attenuator.
+
+`Set Priority` there is a list of `On`, index 0, and `Off`, index 1, with the
+channel's setting in `Value`. `id: 4293173540` on both kinds of channel. `MSV`
+with the index saves it and returns to the channel's menu. Measured on an SDS150
+on 2026-12-20, where `P_Ch` in `GSI` agreed after each change. `GLT` does not
+report the setting, so this menu and `GSI` are the only places to read it.
 
 `New Channel` appears twice in that subtree and means the same thing in both
 places: once at the bottom of a channel's own menu, and once as the first row of

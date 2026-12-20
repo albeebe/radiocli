@@ -339,6 +339,15 @@ radiocli departments rename "POLICE" "POLICE DEPARTMENT"         (writes)
 radiocli channels rename "POLICE" "DISPACH" "DISPATCH"           (writes)
 ```
 
+A channel can be marked for priority scan, which the scanner checks in between
+the rest. It works on frequencies and talkgroups, and needs priority scan switched
+on in the scanner's own `Priority Scan` menu:
+
+```
+radiocli channels priority "POLICE" "DISPATCH"                   (writes)
+radiocli channels priority "POLICE" "DISPATCH" on                (writes)
+```
+
 **Rename rather than delete and recreate.** A channel keeps its frequency and
 its per-channel settings through a rename, and loses all of them if it is made
 again from scratch.
