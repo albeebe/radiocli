@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/albeebe/radiocli/internal/appcontext"
+	"github.com/albeebe/radiocli/internal/card"
 )
 
 // failingWriter is an output stream that refuses everything written to it, so
@@ -89,9 +90,9 @@ func skipAsRoot(t *testing.T) {
 func useMountDirs(t *testing.T, dirs ...string) {
 	t.Helper()
 
-	previous := mountDirs
-	mountDirs = func() []string { return dirs }
-	t.Cleanup(func() { mountDirs = previous })
+	previous := card.MountDirs
+	card.MountDirs = func() []string { return dirs }
+	t.Cleanup(func() { card.MountDirs = previous })
 }
 
 // writeCard lays out a scanner card at root, with an identity file naming the
@@ -117,7 +118,7 @@ func writeCard(t *testing.T, root, fields string) {
 func writeIdentity(t *testing.T, root, contents string) {
 	t.Helper()
 
-	writeFile(t, filepath.Join(root, cardDir, infoFile), contents)
+	writeFile(t, filepath.Join(root, card.DirName, "scanner.inf"), contents)
 }
 
 // writeFile writes a file, creating the directories above it.
@@ -181,7 +182,7 @@ func TestNew(t *testing.T) {
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("backing up: %v", err)
 		}
-		if _, err := os.Stat(filepath.Join(here, "here", infoFile)); err != nil {
+		if _, err := os.Stat(filepath.Join(here, "here", "scanner.inf")); err != nil {
 			t.Fatalf("the backup was not written where the command ran: %v", err)
 		}
 	})
@@ -201,7 +202,7 @@ func TestNew(t *testing.T) {
 		if err := cmd.Execute(); err != nil {
 			t.Fatalf("backing up: %v", err)
 		}
-		if _, err := os.Stat(filepath.Join(into, "there", infoFile)); err != nil {
+		if _, err := os.Stat(filepath.Join(into, "there", "scanner.inf")); err != nil {
 			t.Fatalf("the backup was not written where it was asked for: %v", err)
 		}
 	})
@@ -220,7 +221,7 @@ func Test_announce(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		app, _, errOut := newApp(t)
 
-		announce(app, card{Root: "/Volumes/NO NAME", Model: "SDS150"}, plan{})
+		announce(app, card.Card{Root: "/Volumes/NO NAME", Model: "SDS150"}, plan{})
 
 		if !strings.Contains(errOut.String(), "Found SDS150 on /Volumes/NO NAME") {
 			t.Fatalf("the card was not announced: %q", errOut.String())
@@ -234,7 +235,7 @@ func Test_announce(t *testing.T) {
 	t.Run("Skipped", func(t *testing.T) {
 		app, _, errOut := newApp(t)
 
-		announce(app, card{Root: "/Volumes/NO NAME"}, plan{skipped: 2})
+		announce(app, card.Card{Root: "/Volumes/NO NAME"}, plan{skipped: 2})
 
 		if !strings.Contains(errOut.String(), "Ignoring 2 item(s)") {
 			t.Fatalf("the skipped items were not flagged: %q", errOut.String())
@@ -253,7 +254,7 @@ func Test_defaultName(t *testing.T) {
 
 	// Verify that a known radio is named in the folder.
 	t.Run("Identified", func(t *testing.T) {
-		got := defaultName(card{Model: "SDS150"})
+		got := defaultName(card.Card{Model: "SDS150"})
 
 		if !strings.HasPrefix(got, "SDS150-20") {
 			t.Fatalf("the folder is not named for the radio: %q", got)
@@ -265,7 +266,7 @@ func Test_defaultName(t *testing.T) {
 
 	// Verify that a card that said nothing about itself still gets a name.
 	t.Run("Unidentified", func(t *testing.T) {
-		got := defaultName(card{})
+		got := defaultName(card.Card{})
 
 		if !strings.HasPrefix(got, "scanner-20") {
 			t.Fatalf("unexpected folder name: %q", got)
@@ -331,7 +332,7 @@ func Test_prepare(t *testing.T) {
 	t.Run("Named", func(t *testing.T) {
 		into := t.TempDir()
 
-		target, err := prepare(into, "tonight", card{Model: "SDS150"})
+		target, err := prepare(into, "tonight", card.Card{Model: "SDS150"})
 		if err != nil {
 			t.Fatalf("preparing: %v", err)
 		}
@@ -347,7 +348,7 @@ func Test_prepare(t *testing.T) {
 	t.Run("Default", func(t *testing.T) {
 		into := t.TempDir()
 
-		target, err := prepare(into, "", card{Model: "SDS150"})
+		target, err := prepare(into, "", card.Card{Model: "SDS150"})
 		if err != nil {
 			t.Fatalf("preparing: %v", err)
 		}
@@ -363,7 +364,7 @@ func Test_prepare(t *testing.T) {
 			t.Fatalf("making the folder: %v", err)
 		}
 
-		_, err := prepare(into, "tonight", card{})
+		_, err := prepare(into, "tonight", card.Card{})
 		if err == nil {
 			t.Fatal("expected an existing folder to be refused")
 		}
@@ -377,7 +378,7 @@ func Test_prepare(t *testing.T) {
 		blocked := filepath.Join(t.TempDir(), "a-file")
 		writeFile(t, blocked, "not a directory")
 
-		if _, err := prepare(blocked, "tonight", card{}); err == nil {
+		if _, err := prepare(blocked, "tonight", card.Card{}); err == nil {
 			t.Fatal("expected the destination to be refused")
 		}
 	})
@@ -393,7 +394,7 @@ func Test_prepare(t *testing.T) {
 		}
 		t.Cleanup(func() { os.Chmod(into, 0o755) })
 
-		_, err := prepare(into, "tonight", card{})
+		_, err := prepare(into, "tonight", card.Card{})
 		if err == nil {
 			t.Fatal("expected making the folder to fail")
 		}
@@ -409,7 +410,7 @@ func Test_prepare(t *testing.T) {
 		absPath = func(string) (string, error) { return "", errors.New("no working directory") }
 		t.Cleanup(func() { absPath = previous })
 
-		_, err := prepare(t.TempDir(), "tonight", card{})
+		_, err := prepare(t.TempDir(), "tonight", card.Card{})
 		if err == nil {
 			t.Fatal("expected resolving the path to fail")
 		}
@@ -465,7 +466,7 @@ func Test_renderReport(t *testing.T) {
 		app, out, _ := newApp(t)
 		app.Config.Output = appcontext.OutputJSON
 
-		err := renderReport(app, report{Card: card{Model: "SDS150"}, Files: 2, Bytes: 2048})
+		err := renderReport(app, report{Card: card.Card{Model: "SDS150"}, Files: 2, Bytes: 2048})
 		if err != nil {
 			t.Fatalf("rendering: %v", err)
 		}
@@ -499,7 +500,7 @@ func Test_renderReport(t *testing.T) {
 			Files:       2,
 			Directories: 1,
 			Bytes:       2048,
-			Card:        card{Root: "/Volumes/NO NAME"},
+			Card:        card.Card{Root: "/Volumes/NO NAME"},
 		})
 		if err != nil {
 			t.Fatalf("rendering: %v", err)
@@ -576,7 +577,7 @@ func Test_run(t *testing.T) {
 		app, out, errOut := newApp(t)
 		root := filepath.Join(t.TempDir(), "NO NAME")
 		writeCard(t, root, "SDS150\t1234567\t1.06.05")
-		writeFile(t, filepath.Join(root, cardDir, "favorites", "a.hpe"), "list")
+		writeFile(t, filepath.Join(root, card.DirName, "favorites", "a.hpe"), "list")
 		into := t.TempDir()
 
 		err := run(context.Background(), app, into, options{
@@ -648,7 +649,7 @@ func Test_run(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "NO NAME")
 		writeCard(t, root, "SDS150\t1234567\t1.06.05")
 
-		closed := filepath.Join(root, cardDir)
+		closed := filepath.Join(root, card.DirName)
 		if err := os.Chmod(closed, 0o000); err != nil {
 			t.Fatalf("closing the card: %v", err)
 		}
@@ -667,7 +668,7 @@ func Test_run(t *testing.T) {
 	t.Run("Empty", func(t *testing.T) {
 		app, _, _ := newApp(t)
 		root := filepath.Join(t.TempDir(), "NO NAME")
-		if err := os.MkdirAll(filepath.Join(root, cardDir), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, card.DirName), 0o755); err != nil {
 			t.Fatalf("making the card: %v", err)
 		}
 
@@ -719,7 +720,7 @@ func Test_run(t *testing.T) {
 
 		// The card is walked while the file can be read and copied after it
 		// cannot, so the copy fails part way through.
-		closed := filepath.Join(root, cardDir, infoFile)
+		closed := filepath.Join(root, card.DirName, "scanner.inf")
 		if err := os.Chmod(closed, 0o000); err != nil {
 			t.Fatalf("closing the file: %v", err)
 		}
@@ -749,7 +750,7 @@ func Test_run(t *testing.T) {
 func Test_prepareDestinationIsAbsolute(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	target, err := prepare(".", "tonight", card{})
+	target, err := prepare(".", "tonight", card.Card{})
 	if err != nil {
 		t.Fatalf("preparing: %v", err)
 	}

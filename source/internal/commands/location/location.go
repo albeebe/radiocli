@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -349,41 +348,6 @@ func disableGPS(ctx context.Context, app *appcontext.App) error {
 	return nil
 }
 
-// parsePosition reads a latitude and longitude written as one argument.
-//
-// One argument rather than two, because a position is one thing: the pair is
-// what a map accepts and what "location" prints, so it can be pasted straight
-// back in.
-//
-// Parameters:
-//   - value: a latitude and a longitude separated by a comma
-//
-// Returns:
-//   - the latitude, in degrees from -90 to 90
-//   - the longitude, in degrees from -180 to 180
-//   - error if value is not a comma separated pair of degrees in range
-func parsePosition(value string) (float64, float64, error) {
-	latitude, longitude, found := strings.Cut(value, ",")
-	if !found {
-		return 0, 0, fmt.Errorf("%q is not a position: want a latitude and a longitude "+
-			"separated by a comma, such as 38.433056,-79.839722", value)
-	}
-
-	lat, err := strconv.ParseFloat(strings.TrimSpace(latitude), 64)
-	if err != nil || lat < -90 || lat > 90 {
-		return 0, 0, fmt.Errorf("%q is not a latitude: want degrees from -90 to 90",
-			strings.TrimSpace(latitude))
-	}
-
-	long, err := strconv.ParseFloat(strings.TrimSpace(longitude), 64)
-	if err != nil || long < -180 || long > 180 {
-		return 0, 0, fmt.Errorf("%q is not a longitude: want degrees from -180 to 180",
-			strings.TrimSpace(longitude))
-	}
-
-	return lat, long, nil
-}
-
 // read fetches the position and range.
 //
 // Parameters:
@@ -647,7 +611,7 @@ func runGPS(ctx context.Context, app *appcontext.App, wait, off, status bool, ti
 //     reached, the position cannot be written or read back, the scanner ended
 //     up somewhere else, or the output cannot be written
 func runPosition(ctx context.Context, app *appcontext.App, position string, miles int, ranged bool) error {
-	latitude, longitude, err := parsePosition(position)
+	latitude, longitude, err := device.ParsePosition(position)
 	if err != nil {
 		return err
 	}
