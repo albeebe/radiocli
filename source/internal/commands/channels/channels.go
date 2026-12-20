@@ -37,31 +37,32 @@ import (
 //
 // Returns:
 //   - *cobra.Command that lists a department's channels, carrying the --names
-//     flag and the new, rename and delete subcommands
+//     flag and the new, rename, priority, tone and delete subcommands
 func New(app *appcontext.App) *cobra.Command {
 	var names bool
 
 	cmd := &cobra.Command{
 		Use:   "channels <department>",
 		Short: "List the channels in a department",
-		Long: "Channels lists the channels inside one department, with the frequency of each.\n\n" +
-			"This is the one thing the scanner will not simply report. The protocol request\n" +
-			"that should list channels answers with the wrong document, so these are read\n" +
-			"by walking the scanner's own menus and reading its screen, which takes a few\n" +
-			"seconds rather than one exchange.\n\n" +
-			"Reading the frequencies is most of that work, because each one means opening\n" +
-			"a channel and coming back out. Use --names to skip it.\n\n" +
-			"This stops the scanner scanning, and returns it to scanning when it is done.",
+		Long: "Channels lists the channels inside one department, with the frequency or\n" +
+			"talkgroup of each, and the tone or code each is set to.\n\n" +
+			"A tone of All means the channel opens on any signal. One marked (locked out)\n" +
+			"is a tone the channel stays closed for. The tone is the channel's setting\n" +
+			"rather than what is being heard, and a talkgroup has none.\n\n" +
+			"The scanner reports all of this without being stopped. If part of its answer\n" +
+			"goes missing, the channels are read off its menus instead, which takes a few\n" +
+			"seconds, stops the scanner scanning until it is done, and cannot read the\n" +
+			"tones. Use --names to list the names alone.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return run(cmd.Context(), app, args[0], names)
 		},
 	}
 
-	cmd.AddCommand(newNew(app), newRename(app), newDelete(app))
+	cmd.AddCommand(newNew(app), newRename(app), newPriority(app), newTone(app), newDelete(app))
 
 	cmd.Flags().BoolVar(&names, "names", false,
-		"list the names only, without opening each channel to read its frequency")
+		"list the names only, without what each channel receives or its tone")
 	return cmd
 }
 
@@ -191,12 +192,28 @@ func (c channel) address() string {
 	return c.Frequency
 }
 
+// tone is the channel's tone for the table, marked when it is locked out.
+//
+// The mark matters because the two settings are opposites: one opens the
+// channel and the other keeps it closed, and the scanner writes the tone itself
+// the same way for both.
+//
+// Returns:
+//   - string holding the tone as the scanner writes it, followed by "(locked
+//     out)" when that is what it is, and empty when there is none
+func (c channel) tone() string {
+	if c.ToneLockedOut {
+		return c.Tone + " (locked out)"
+	}
+	return c.Tone
+}
+
 // ask reads a department's channels from the protocol, falling back to the
 // scanner's menus if it will not answer.
 //
 // The protocol is one exchange against several seconds of walking, and it is
-// the only one of the two that reports what a talkgroup channel holds, so it is
-// tried first. The walk stays because it is the thing that worked when the list
+// the only one of the two that reports a tone or what a talkgroup channel holds,
+// so it is tried first. The walk stays because it is the thing that worked when the list
 // requests were thought to be broken, and a firmware that answers differently
 // would otherwise take this command with it.
 //
@@ -230,9 +247,11 @@ func ask(ctx context.Context, client *device.Scanner, index string, namesOnly bo
 		found := make([]channel, 0, len(read))
 		for _, c := range read {
 			found = append(found, channel{
-				Name:      c.Name,
-				Frequency: strings.TrimSpace(c.Frequency),
-				Talkgroup: strings.TrimSpace(c.Talkgroup),
+				Name:          c.Name,
+				Frequency:     strings.TrimSpace(c.Frequency),
+				Talkgroup:     strings.TrimSpace(c.Talkgroup),
+				Tone:          strings.TrimSpace(c.Tone),
+				ToneLockedOut: c.ToneLockedOut,
 			})
 		}
 		return found, nil
@@ -580,8 +599,8 @@ func read(ctx context.Context, app *appcontext.App, client *device.Scanner, depa
 // Parameters:
 //   - app: the application context, for output
 //   - found: the channels to write
-//   - namesOnly: write the names only, without the column saying what each
-//     channel receives
+//   - namesOnly: write the names only, without the columns saying what each
+//     channel receives and the tone it opens on
 //
 // Returns:
 //   - error if writing the table fails
@@ -598,9 +617,9 @@ func renderChannels(app *appcontext.App, found []channel, namesOnly bool) error 
 			fmt.Fprintf(w, "%s\n", c.Name)
 		}
 	} else {
-		fmt.Fprintln(w, "NAME\tRECEIVES")
+		fmt.Fprintln(w, "NAME\tRECEIVES\tTONE")
 		for _, c := range found {
-			fmt.Fprintf(w, "%s\t%s\n", c.Name, render.Dash(c.address()))
+			fmt.Fprintf(w, "%s\t%s\t%s\n", c.Name, render.Dash(c.address()), render.Dash(c.tone()))
 		}
 	}
 
@@ -642,7 +661,7 @@ func run(ctx context.Context, app *appcontext.App, want string, namesOnly bool) 
 	// than only hiding a column the text table would have drawn.
 	if namesOnly {
 		for i := range found {
-			found[i].Frequency, found[i].Talkgroup = "", ""
+			found[i] = channel{Name: found[i].Name}
 		}
 	}
 

@@ -5,7 +5,7 @@
 // Package backup implements the "backup" command, which copies a scanner's
 // memory card to this computer.
 //
-// It is the only command that does not talk to the scanner. Everything the
+// It does not talk to the scanner. Everything the
 // radio stores that is worth keeping, including the favorites lists and the
 // display colors the protocol cannot read, lives on its card, and the card is
 // only reachable when the scanner is started in mass storage mode. That mode
@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/albeebe/radiocli/internal/appcontext"
+	"github.com/albeebe/radiocli/internal/card"
 	"github.com/albeebe/radiocli/internal/render"
 	"github.com/spf13/cobra"
 )
@@ -81,8 +82,8 @@ func New(app *appcontext.App) *cobra.Command {
 //   - c: the card that was found
 //   - work: what the backup will copy, which says how much of the card is being
 //     left behind
-func announce(app *appcontext.App, c card, work plan) {
-	app.Notef("Found %s on %s\n", c.describe(), c.Root)
+func announce(app *appcontext.App, c card.Card, work plan) {
+	app.Notef("Found %s on %s\n", c.Describe(), c.Root)
 	if work.skipped > 0 {
 		app.Notef("Ignoring %d item(s) on the card that are not ordinary files.\n", work.skipped)
 	}
@@ -101,7 +102,7 @@ func announce(app *appcontext.App, c card, work plan) {
 // Returns:
 //   - string naming the folder, built from the model and the current time, and
 //     from "scanner" and the time when the card did not identify itself
-func defaultName(c card) string {
+func defaultName(c card.Card) string {
 	stamp := time.Now().Format("2006-01-02-1504")
 	if c.Model == "" {
 		return "scanner-" + stamp
@@ -116,14 +117,14 @@ func defaultName(c card) string {
 //     removable media
 //
 // Returns:
-//   - card describing where the card is and which radio wrote it
+//   - card.Card describing where the card is and which radio wrote it
 //   - error if source holds no scanner card, or if nothing was found while
 //     searching
-func locate(source string) (card, error) {
+func locate(source string) (card.Card, error) {
 	if source != "" {
-		return openCard(source)
+		return card.Open(source)
 	}
-	return findCard()
+	return card.Find()
 }
 
 // prepare creates the folder the backup is written into.
@@ -141,7 +142,7 @@ func locate(source string) (card, error) {
 //   - string holding the absolute path to the folder that was created
 //   - error if the path cannot be resolved, something already exists there, or
 //     the folder cannot be created
-func prepare(destination, name string, c card) (string, error) {
+func prepare(destination, name string, c card.Card) (string, error) {
 	if name == "" {
 		name = defaultName(c)
 	}
@@ -242,7 +243,7 @@ func run(ctx context.Context, app *appcontext.App, destination string, opts opti
 
 	app.Log.Debug("found scanner card", "root", found.Root, "model", found.Model)
 
-	work, err := build(ctx, found.dir(), opts.database)
+	work, err := build(ctx, found.Dir(), opts.database)
 	if err != nil {
 		return err
 	}
@@ -282,7 +283,7 @@ func run(ctx context.Context, app *appcontext.App, destination string, opts opti
 	// Progress goes to stderr so it survives neither a pipe nor a redirect of
 	// the result, which is what a caller parsing the output wants.
 	done := 0
-	copied, err := work.run(ctx, found.dir(), target, opts.verify, func(f file) {
+	copied, err := work.run(ctx, found.Dir(), target, opts.verify, func(f file) {
 		done++
 		app.Log.Debug("copying", "file", f.rel, "bytes", f.size)
 		if done%25 == 0 || done == len(work.files) {

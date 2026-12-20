@@ -23,6 +23,7 @@ type channel struct {
 	Name      string `json:"name"`
 	Frequency string `json:"frequency"`
 	Talkgroup string `json:"talkgroup"`
+	Tone      string `json:"tone"`
 }
 
 // frequencyOrTalkgroup reports whether a value is one of the two things a
@@ -96,6 +97,12 @@ func TestChannels(t *testing.T) {
 			t.Errorf("the channel %q reports %q, wanted %q",
 				want, channels[i].Frequency, own.frequencies[i])
 		}
+
+		// The scanner sets a new channel to open on any signal, so that is what
+		// one nobody has changed reports.
+		if channels[i].Tone != "All" {
+			t.Errorf("the channel %q reports the tone %q, wanted %q", want, channels[i].Tone, "All")
+		}
 	}
 
 	for _, c := range channels {
@@ -134,13 +141,16 @@ func TestChannels(t *testing.T) {
 			if named[i].Frequency != "" {
 				t.Errorf("--names reported a frequency for %q", named[i].Name)
 			}
+			if named[i].Tone != "" {
+				t.Errorf("--names reported a tone for %q", named[i].Name)
+			}
 		}
 	})
 
 	t.Run("printing it as text", func(t *testing.T) {
 		res := mustRun(t, "channels", parent)
 
-		for _, heading := range []string{"NAME", "RECEIVES"} {
+		for _, heading := range []string{"NAME", "RECEIVES", "TONE"} {
 			if !strings.Contains(res.stdout, heading) {
 				t.Errorf("the table has no %s column:\n%s", heading, res.stdout)
 			}
@@ -254,6 +264,151 @@ func TestChannelsRename(t *testing.T) {
 	t.Run("a channel the department does not hold", func(t *testing.T) {
 		mustFail(t, "no channel called",
 			"channels", "rename", department, "NO SUCH CHANNEL", "SOMETHING ELSE")
+	})
+}
+
+// TestChannelsPriority marks a channel as a priority channel and unmarks it.
+//
+// Two channels, because the setting is reached through a menu: opening the wrong
+// channel's would read as correct with only one to open.
+func TestChannelsPriority(t *testing.T) {
+	made := scratch(t)
+	t.Cleanup(func() { mustRun(t, "scan") })
+
+	marked := func(t *testing.T, args ...string) bool {
+		t.Helper()
+		var got struct {
+			Name     string `json:"name"`
+			In       string `json:"in"`
+			Priority bool   `json:"priority"`
+		}
+		mustJSON(t, &got, append([]string{"channels", "priority", made.department}, args...)...)
+		if got.Name != args[0] || got.In != made.department {
+			t.Errorf("asked about %q in %q and was told about %+v", args[0], made.department, got)
+		}
+		return got.Priority
+	}
+
+	first, second := made.channels[0], made.channels[1]
+	t.Cleanup(func() { mustRun(t, "channels", "priority", made.department, first, "off") })
+
+	if marked(t, first) {
+		t.Errorf("%q is a priority channel before being made one", first)
+	}
+
+	t.Run("switching it on", func(t *testing.T) {
+		if !marked(t, first, "on") || !marked(t, first) {
+			t.Errorf("%q is not a priority channel after switching it on", first)
+		}
+		if marked(t, second) {
+			t.Errorf("switching on %q switched on %q as well", first, second)
+		}
+	})
+
+	t.Run("switching it off", func(t *testing.T) {
+		if marked(t, first, "off") || marked(t, first) {
+			t.Errorf("%q is still a priority channel after switching it off", first)
+		}
+	})
+
+	t.Run("printing it as text", func(t *testing.T) {
+		if res := mustRun(t, "channels", "priority", made.department, first); res.stdout != "priority: off\n" {
+			t.Errorf("it printed %q", res.stdout)
+		}
+	})
+
+	t.Run("a setting that is neither on nor off", func(t *testing.T) {
+		mustFail(t, "want on or off", "channels", "priority", made.department, first, "maybe")
+	})
+
+	t.Run("a channel the department does not hold", func(t *testing.T) {
+		mustFail(t, "no channel is called", "channels", "priority", made.department, "NO SUCH CHANNEL")
+	})
+}
+
+// TestChannelsTone gives a channel each kind of tone and takes it away again.
+//
+// Only a real scanner can prove the walk, because it saves a search the moment
+// the audio type is chosen: a walk that stopped there would leave the channel
+// changed, and changed to the wrong thing.
+func TestChannelsTone(t *testing.T) {
+	made := scratch(t)
+	t.Cleanup(func() { mustRun(t, "scan") })
+
+	type report struct {
+		Name      string `json:"name"`
+		In        string `json:"in"`
+		Tone      string `json:"tone"`
+		LockedOut bool   `json:"toneLockedOut"`
+	}
+	tone := func(t *testing.T, args ...string) report {
+		t.Helper()
+		var got report
+		mustJSON(t, &got, append([]string{"channels", "tone", made.department}, args...)...)
+		if got.Name != args[0] || got.In != made.department {
+			t.Errorf("asked about %q in %q and was told about %+v", args[0], made.department, got)
+		}
+		return got
+	}
+
+	first, second := made.channels[0], made.channels[1]
+	t.Cleanup(func() { mustRun(t, "channels", "tone", made.department, first, "all") })
+
+	if got := tone(t, first); got.Tone != "All" || got.LockedOut {
+		t.Errorf("%q is set to %+v before being given a tone", first, got)
+	}
+
+	// The scanner pads a tone under 100 Hz, and writes a short NAC with its
+	// leading zeros, so each has one that would be read back wrongly.
+	for _, c := range []struct{ typed, want string }{
+		{"CTCSS 67", "CTCSS 67.0Hz"},
+		{"ctcss 100.0hz", "CTCSS 100.0Hz"},
+		{"DCS 23", "DCS 023"},
+		{"NAC 5", "NAC 005h"},
+		{"NAC 293h", "NAC 293h"},
+		{"tone search", "Tone Search"},
+		{"NAC search", "NAC Search"},
+	} {
+		t.Run("setting "+c.typed, func(t *testing.T) {
+			if got := tone(t, first, c.typed); got.Tone != c.want || got.LockedOut {
+				t.Errorf("it reports %+v, wanted %q", got, c.want)
+			}
+		})
+	}
+
+	t.Run("locking one out", func(t *testing.T) {
+		if got := tone(t, first, "DCS 023", "--lock-out"); got.Tone != "DCS 023" || !got.LockedOut {
+			t.Errorf("it reports %+v, wanted DCS 023 locked out", got)
+		}
+		if res := mustRun(t, "channels", made.department); !strings.Contains(res.stdout, "DCS 023 (locked out)") {
+			t.Errorf("the listing does not mark the tone as locked out:\n%s", res.stdout)
+		}
+	})
+
+	t.Run("leaving the other channel alone", func(t *testing.T) {
+		if got := tone(t, second); got.Tone != "All" {
+			t.Errorf("%q is set to %q, though only %q was changed", second, got.Tone, first)
+		}
+	})
+
+	t.Run("a tone the scanner does not have", func(t *testing.T) {
+		before := tone(t, first)
+		mustFail(t, "has no CTCSS tone", "channels", "tone", made.department, first, "CTCSS 104.0")
+		mustFail(t, "has no DCS code", "channels", "tone", made.department, first, "DCS 777")
+		mustFail(t, "invalid tone", "channels", "tone", made.department, first, "100.0")
+		if after := tone(t, first); after != before {
+			t.Errorf("a refused tone changed the channel from %+v to %+v", before, after)
+		}
+	})
+
+	t.Run("taking it off again", func(t *testing.T) {
+		if res := mustRun(t, "channels", "tone", made.department, first, "all"); res.stdout != "tone: All\n" {
+			t.Errorf("it printed %q", res.stdout)
+		}
+	})
+
+	t.Run("a channel the department does not hold", func(t *testing.T) {
+		mustFail(t, "no channel is called", "channels", "tone", made.department, "NO SUCH CHANNEL")
 	})
 }
 

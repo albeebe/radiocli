@@ -66,12 +66,13 @@ func checksumFor(data []byte, name string) (string, error) {
 //   - from: the release file to fetch, whose size is checked against what
 //     arrives
 //   - dir: the directory to stage in, which is the one holding the program
+//   - bar: the display to draw progress on, or nil for none
 //
 // Returns:
 //   - the staging file's path, its SHA-256 as hex, how many bytes were written,
 //     and an error. The path is returned even when the download failed, so the
 //     caller's cleanup can remove a partial file.
-func download(ctx context.Context, from releaseAsset, dir string) (string, string, int64, error) {
+func download(ctx context.Context, from releaseAsset, dir string, bar *progress) (string, string, int64, error) {
 	f, err := createTemp(dir, tempPattern)
 	if err != nil {
 		return "", "", 0, fmt.Errorf("staging a download in %s: %w", dir, err)
@@ -90,11 +91,20 @@ func download(ctx context.Context, from releaseAsset, dir string) (string, strin
 		return path, "", 0, statusError(resp, from.URL)
 	}
 
+	// GitHub's own record of the size comes first, because it is what the result
+	// is checked against below.
+	total := from.Size
+	if total <= 0 {
+		total = resp.ContentLength
+	}
+	bar.start(total)
+	defer bar.finish()
+
 	// One byte past the cap, so a file that is exactly at it still arrives and
 	// anything beyond it is caught rather than truncated into a valid-looking
 	// download.
 	sum := sha256.New()
-	written, err := io.Copy(io.MultiWriter(f, sum), io.LimitReader(resp.Body, maxArchiveBytes+1))
+	written, err := io.Copy(io.MultiWriter(f, sum, bar), io.LimitReader(resp.Body, maxArchiveBytes+1))
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}

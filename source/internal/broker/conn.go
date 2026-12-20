@@ -568,6 +568,7 @@ func (s *Server) serveConn(ctx context.Context, network net.Conn) {
 		Type:     TypeHello,
 		Version:  buildinfo.Version,
 		Protocol: Version,
+		Port:     s.port,
 		Audio:    s.audio.name(),
 	}); err != nil {
 		return

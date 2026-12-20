@@ -9,6 +9,10 @@
 // built-in GPS, but a zip code entered through the menus replaces it and keeps
 // it replaced, so what this reports is the position the scanner is scanning
 // around rather than the one it measured.
+//
+// "current" is the one that measures. The protocol gives no way to tell a
+// position the receiver found from one that was typed in, so it reads the
+// scanner's own GPS screen, which does.
 package location
 
 import (
@@ -16,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -46,15 +49,15 @@ func New(app *appcontext.App) *cobra.Command {
 			"GPS, and a stationary scanner moves by a metre or two between readings as the\n" +
 			"fix refines. But a zip code set through \"location set\" replaces the position\n" +
 			"outright and keeps it replaced, across a power cycle, so what this reports is\n" +
-			"the position the scanner is scanning around.",
+			"the position the scanner is scanning around.\n\n" +
+			"To find out where the scanner is right now, run \"radiocli location current\".",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return run(cmd.Context(), app)
 		},
 	}
 
-	cmd.AddCommand(newSet(app))
-	cmd.AddCommand(newGPS(app))
+	cmd.AddCommand(newCurrent(app), newSet(app), newGPS(app))
 	return cmd
 }
 
@@ -65,10 +68,11 @@ func New(app *appcontext.App) *cobra.Command {
 //     output settings from
 //
 // Returns:
-//   - the "location gps" subcommand, carrying its --wait, --off and --status
-//     flags
+//   - the "location gps" subcommand, carrying its --wait, --timeout, --off and
+//     --status flags
 func newGPS(app *appcontext.App) *cobra.Command {
 	var wait, off, status bool
+	var timeout time.Duration
 
 	cmd := &cobra.Command{
 		Use:   "gps [--off] [--status]",
@@ -81,17 +85,25 @@ func newGPS(app *appcontext.App) *cobra.Command {
 			"--off switches it off and leaves the position where it is, which is how a\n" +
 			"position stays put without setting a zip code to pin it. --status reports\n" +
 			"which of the two the setting holds and changes nothing.\n\n" +
-			"Switching it on returns as soon as the scanner is following the GPS. Working\n" +
-			"out where that is takes the receiver anything from twenty seconds to a couple\n" +
-			"of minutes, and it does that on its own. Pass --wait to sit through it.",
+			"Switching it on returns as soon as the scanner is following the GPS, and says\n" +
+			"whether the receiver has found its position yet. That takes anything from a few\n" +
+			"seconds to several minutes. Pass --wait to sit through it, which keeps the\n" +
+			"scanner in its GPS menu until then.\n\n" +
+			"To ask where the scanner is without changing what it follows, use\n" +
+			"\"radiocli location current\".",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runGPS(cmd.Context(), app, wait, off, status)
+			if cmd.Flags().Changed("timeout") && !wait {
+				return fmt.Errorf("--timeout is how long --wait waits: pass --wait as well")
+			}
+			return runGPS(cmd.Context(), app, wait, off, status, timeout)
 		},
 	}
 
 	cmd.Flags().BoolVar(&wait, "wait", false,
-		"wait for the receiver to produce a fix before returning")
+		"wait for the receiver to find its position before returning")
+	cmd.Flags().DurationVar(&timeout, "timeout", defaultTimeout,
+		"how long --wait waits, such as 90s or 5m")
 	cmd.Flags().BoolVar(&off, "off", false,
 		"switch the GPS off, leaving the position where it is")
 	cmd.Flags().BoolVar(&status, "status", false,
@@ -207,43 +219,6 @@ func answerPrompts(ctx context.Context, app *appcontext.App, client *device.Scan
 		}
 	}
 	return nil
-}
-
-// awaitFix waits for the position to move off the one that was set by hand,
-// and reports whether it did.
-//
-// Parameters:
-//   - ctx: context for cancellation and timeouts
-//   - client: the scanner to read the position from
-//   - before: the position held before the GPS was switched on
-//
-// Returns:
-//   - the position last read from the scanner
-//   - whether that position moved off before
-//   - error if the context ends while waiting
-func awaitFix(ctx context.Context, client *device.Scanner, before report) (report, bool, error) {
-	var latest report
-	for attempt := 0; attempt < fixAttempts; attempt++ {
-		var err error
-		if latest, err = read(ctx, client); err != nil {
-			// A scanner still settling refuses the read rather than failing,
-			// which is worth waiting through.
-			if ctx.Err() != nil {
-				return report{}, false, ctx.Err()
-			}
-			continue
-		}
-		if latest.Latitude != before.Latitude || latest.Longitude != before.Longitude {
-			return latest, true, nil
-		}
-
-		select {
-		case <-ctx.Done():
-			return report{}, false, ctx.Err()
-		case <-time.After(fixInterval):
-		}
-	}
-	return latest, false, nil
 }
 
 // checkZip rejects anything that is not five digits, before the scanner is
@@ -373,41 +348,6 @@ func disableGPS(ctx context.Context, app *appcontext.App) error {
 	return nil
 }
 
-// parsePosition reads a latitude and longitude written as one argument.
-//
-// One argument rather than two, because a position is one thing: the pair is
-// what a map accepts and what "location" prints, so it can be pasted straight
-// back in.
-//
-// Parameters:
-//   - value: a latitude and a longitude separated by a comma
-//
-// Returns:
-//   - the latitude, in degrees from -90 to 90
-//   - the longitude, in degrees from -180 to 180
-//   - error if value is not a comma separated pair of degrees in range
-func parsePosition(value string) (float64, float64, error) {
-	latitude, longitude, found := strings.Cut(value, ",")
-	if !found {
-		return 0, 0, fmt.Errorf("%q is not a position: want a latitude and a longitude "+
-			"separated by a comma, such as 38.433056,-79.839722", value)
-	}
-
-	lat, err := strconv.ParseFloat(strings.TrimSpace(latitude), 64)
-	if err != nil || lat < -90 || lat > 90 {
-		return 0, 0, fmt.Errorf("%q is not a latitude: want degrees from -90 to 90",
-			strings.TrimSpace(latitude))
-	}
-
-	long, err := strconv.ParseFloat(strings.TrimSpace(longitude), 64)
-	if err != nil || long < -180 || long > 180 {
-		return 0, 0, fmt.Errorf("%q is not a longitude: want degrees from -180 to 180",
-			strings.TrimSpace(longitude))
-	}
-
-	return lat, long, nil
-}
-
 // read fetches the position and range.
 //
 // Parameters:
@@ -444,7 +384,7 @@ func read(ctx context.Context, client *device.Scanner) (report, error) {
 //   - the value the GPS function setting holds, as the scanner words it
 //   - error if the setting screen cannot be reached, read, or left
 func readGPS(ctx context.Context, client *device.Scanner) (string, error) {
-	if err := toGPSFunction(ctx, client); err != nil {
+	if err := toGPSEntry(ctx, client, setGPSFunction); err != nil {
 		return "", err
 	}
 
@@ -570,12 +510,13 @@ func run(ctx context.Context, app *appcontext.App) error {
 //   - wait: whether to sit through the receiver working out where it is
 //   - off: whether to switch the GPS off rather than on
 //   - status: whether to report the setting and change nothing
+//   - timeout: how long to wait when wait is set
 //
 // Returns:
 //   - error if the flags contradict each other, the scanner cannot be reached,
 //     the setting cannot be changed or read back, or the output cannot be
 //     written
-func runGPS(ctx context.Context, app *appcontext.App, wait, off, status bool) error {
+func runGPS(ctx context.Context, app *appcontext.App, wait, off, status bool, timeout time.Duration) error {
 	switch {
 	case off && status:
 		return fmt.Errorf("--off changes the setting and --status only reads it: choose one")
@@ -590,12 +531,15 @@ func runGPS(ctx context.Context, app *appcontext.App, wait, off, status bool) er
 		return disableGPS(ctx, app)
 	}
 
-	client, err := app.Device(ctx)
-	if err != nil {
+	// Without --wait the receiver gets one look, which says whether the
+	// position below is its own.
+	if !wait {
+		timeout = 0
+	} else if err := checkTimeout(timeout); err != nil {
 		return err
 	}
 
-	before, err := read(ctx, client)
+	client, err := app.Device(ctx)
 	if err != nil {
 		return err
 	}
@@ -605,29 +549,35 @@ func runGPS(ctx context.Context, app *appcontext.App, wait, off, status bool) er
 	}
 
 	// What this command does is change a setting, so that is what gets checked.
-	// The position moving is a consequence of it, arriving on the receiver's
-	// own schedule, and waiting for it would mean blocking on satellites to
-	// report work that is already finished.
+	// The receiver finding its position is a consequence of it, so not having
+	// one is reported rather than being a failure.
 	if err := confirmGPS(ctx, client, gpsEnable); err != nil {
 		return err
 	}
 
-	moved := false
-	if wait {
-		if _, moved, err = awaitFix(ctx, client, before); err != nil {
-			return err
-		}
+	found, err := awaitFix(ctx, app, client, timeout)
+	if err != nil && !errors.Is(err, errNoFix) {
+		return err
 	}
+	fixed := err == nil
 
-	// Read once at the end either way, so the position reported is the one the
-	// scanner holds now rather than the one it held before the switch.
 	latest, err := read(ctx, client)
 	if err != nil {
 		return err
 	}
 
+	// The scanner can be a moment behind its own receiver, so the position the
+	// receiver gave is the one to report.
+	if fixed {
+		latest.Latitude, latest.Longitude = found.Latitude, found.Longitude
+	} else {
+		app.Notef("The GPS has not found its position yet. The position below is the one the\n" +
+			"scanner was already using, which may not be where it is.\n" +
+			"Run \"radiocli location gps --wait\" to wait for it.\n\n")
+	}
+
 	if app.Config.Output == appcontext.OutputJSON {
-		return render.JSON(app.Stdout, latest)
+		return render.JSON(app.Stdout, gpsReport{report: latest, Fix: fixed})
 	}
 
 	app.Printf("source:    GPS\n")
@@ -637,12 +587,7 @@ func runGPS(ctx context.Context, app *appcontext.App, wait, off, status bool) er
 	} else {
 		app.Printf("range:     %.1f miles\n", latest.Range)
 	}
-
-	// Saying which of the two the position is matters: they look identical.
-	if !moved && latest.Latitude == before.Latitude && latest.Longitude == before.Longitude {
-		app.Notef("That position is the one that was set by hand. The receiver has not " +
-			"produced its own fix yet.\nRun \"radiocli location\" in a minute to see it move.\n")
-	}
+	app.Printf("fix:       %s\n", render.YesNo(fixed))
 	return nil
 }
 
@@ -666,7 +611,7 @@ func runGPS(ctx context.Context, app *appcontext.App, wait, off, status bool) er
 //     reached, the position cannot be written or read back, the scanner ended
 //     up somewhere else, or the output cannot be written
 func runPosition(ctx context.Context, app *appcontext.App, position string, miles int, ranged bool) error {
-	latitude, longitude, err := parsePosition(position)
+	latitude, longitude, err := device.ParsePosition(position)
 	if err != nil {
 		return err
 	}
@@ -834,7 +779,7 @@ func screenText(ctx context.Context, client *device.Scanner) (string, error) {
 //   - error if the setting cannot be reached, value cannot be found, or the
 //     menus cannot be left
 func setGPS(ctx context.Context, client *device.Scanner, value string) error {
-	if err := toGPSFunction(ctx, client); err != nil {
+	if err := toGPSEntry(ctx, client, setGPSFunction); err != nil {
 		return err
 	}
 	if err := menus.Select(ctx, client, value); err != nil {
@@ -988,25 +933,26 @@ func settled(ctx context.Context, client *device.Scanner) (string, error) {
 	return shown, nil
 }
 
-// toGPSFunction puts the scanner on the GPS function setting, starting from
-// the top menu so the walk is the same whatever was on screen before.
+// toGPSEntry opens one entry of the scanner's GPS menu, starting from the top
+// menu so the walk is the same whatever was on screen before.
 //
 // Parameters:
 //   - ctx: context for cancellation and timeouts
 //   - client: the scanner to walk through the menus
+//   - entry: the entry to open, as the scanner words it
 //
 // Returns:
 //   - error if the top menu cannot be opened, or if either step of the walk
 //     cannot be found
-func toGPSFunction(ctx context.Context, client *device.Scanner) error {
+func toGPSEntry(ctx context.Context, client *device.Scanner, entry string) error {
 	if err := client.OpenMenu(ctx, device.MenuTop, ""); err != nil {
 		return fmt.Errorf("opening the top menu: %w", err)
 	}
 	if err := menus.Select(ctx, client, gpsMenu); err != nil {
 		return fmt.Errorf("looking for %q in the top menu: %w", gpsMenu, err)
 	}
-	if err := menus.Select(ctx, client, setGPSFunction); err != nil {
-		return fmt.Errorf("looking for %q: %w", setGPSFunction, err)
+	if err := menus.Select(ctx, client, entry); err != nil {
+		return fmt.Errorf("looking for %q: %w", entry, err)
 	}
 	return nil
 }

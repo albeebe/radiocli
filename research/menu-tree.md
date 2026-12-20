@@ -357,7 +357,26 @@ Below `New System` the memory tree carries on: system, then department, then
 channel, each with its own menu. The channel menu at the bottom has fourteen
 entries: Edit Name, Edit Frequency, Set Audio Type, Set Channel Number Tag, Set
 Modulation, Set Attenuator, Set Service Type, Set Delay Time, Set Priority, Set
-Alert, Set Avoid, Volume Offset, Delete Channel, New Channel.
+Alert, Set Avoid, Volume Offset, Delete Channel, New Channel. A talkgroup's has
+eleven: it has Edit TGID in place of Edit Frequency, and no Set Audio Type, Set
+Modulation or Set Attenuator.
+
+`Set Audio Type` is where a channel's tone is set. It offers `All`, `Digital Only`
+and `Analog  Only`, with two spaces in the last. `Analog  Only` opens `Set
+CTCSS/DCS`: `Search`, `CTCSS`, `DCS` and `Set Lockout`, which offers `CTCSS` and
+`DCS` again. `Digital Only` opens `Digital Code Option`: `Search`, `Set P25 NAC`,
+`Set DMR Color Code`, `Set NEXEDGE RAN` and `Set IDAS Area`. The last three answer
+`Upgrade required to monitor this option.` without the paid upgrade. Choosing a
+tone saves it and returns to the channel's menu. Choosing `Analog  Only` or
+`Digital Only` already saves a search, `Tone Search` or `NAC Search`, so backing
+out from below one leaves the channel changed. Measured on an SDS150 on
+2026-12-20.
+
+`Set Priority` there is a list of `On`, index 0, and `Off`, index 1, with the
+channel's setting in `Value`. `id: 4293173540` on both kinds of channel. `MSV`
+with the index saves it and returns to the channel's menu. Measured on an SDS150
+on 2026-12-20, where `P_Ch` in `GSI` agreed after each change. `GLT` does not
+report the setting, so this menu and `GSI` are the only places to read it.
 
 `New Channel` appears twice in that subtree and means the same thing in both
 places: once at the bottom of a channel's own menu, and once as the first row of
@@ -856,6 +875,29 @@ Neither readout is a menu. With GPS switched off, `See GPS Information` draws
 one status line and `See Satellite Signal` draws only its title, which is the
 screen saying there is nothing to show rather than failing.
 
+With it on, `See GPS Information` reads `Status: GPS Enabled` with `Acquiring...`
+below it until the receiver has a position, then:
+
+```
+GPS Information
+
+Status: Valid
+Satellites: 6
+Lat :  38°25'59.00   N
+Lon : 079°50'23.00   W
+UTC Date : 20 Dec. 2026
+UTC Time : 15:28.36
+```
+
+The degree sign is the control byte `0x05`. This is the only place that says
+whether a position came from the receiver: `LCR` reports the position in use
+either way, and is refused while the screen is up. It can drop back to
+`Acquiring...` for a few seconds after the first `Valid`.
+
+`MSI` answers as though the scanner were in no menu while this screen is up, so
+anything that checks that before pressing its way out stays stuck on it. One
+press of the menu key goes back to the GPS menu, which reports itself normally.
+
 ---
 
 ## Display Options
@@ -976,7 +1018,7 @@ twelve rows the display draws.
 | Entry | Leads to | Explored |
 | ----- | -------- | -------- |
 | Adjust Key Beep | value list: `Auto`, `Level 1` to `Level 15`, `Off` &nbsp; `id: 4293089776` | yes |
-| Set Clock | editor | no, editor |
+| Set Clock | [Set Clock](#set-clock) | yes |
 | Upgrade | puts the radio into firmware update mode | no, acts |
 | Battery Options | [Battery Options](#battery-options) | yes |
 | Site NAC Operation | value list: `Use Site NAC`, `Ignore Site NAC` | yes |
@@ -987,6 +1029,22 @@ twelve rows the display draws.
 | Replay Options | [Replay Options](#replay-options) | yes |
 | Restore Options | holds the factory reset | no, acts |
 | See Scanner Information | [See Scanner Information](#see-scanner-information) | yes |
+
+### Set Clock
+
+`type: TypeSelect`
+
+| Entry | Leads to | Explored |
+| ----- | -------- | -------- |
+| Set Date | editor | no, editor |
+| Set Time | editor | no, editor |
+| Set Time Zone | value list: `-14.0 H` to `+14.0 H` in half hours | yes |
+| Set Daylight Saving | value list: `On`, `Off` | yes |
+
+The time zone is drawn with a single digit padded by a space, as in `- 5.0 H`,
+and zero has no sign. It is nowhere in the protocol: `DTM` carries the daylight
+saving flag and not the zone. Changing it with the GPS off does not move the
+clock's digits.
 
 ### Battery Options
 

@@ -6,6 +6,8 @@ package root
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -19,9 +21,11 @@ import (
 // TestNew tests the New function, including the configuration resolution it
 // installs as PersistentPreRunE, with 100% coverage.
 //
-// Coverage: 100% (4 test cases covering all branches)
+// Coverage: 100% (5 test cases covering all branches)
 //
 // Test cases:
+//   - BeforeCommand: what main put in front of every command runs, is told the
+//     top-level command, and can stop it
 //   - Success: the config file is read and the flags override it
 //   - FileOnly: no flags are typed, so the config file keeps its say
 //   - LoadError: the named config file does not exist
@@ -56,6 +60,31 @@ func TestNew(t *testing.T) {
 			RunE: func(cmd *cobra.Command, args []string) error { return nil },
 		})
 	}
+
+	// Verify that the settings are resolved by the time it runs, that a nested
+	// command is known by its parent's name, and that its error is the result
+	t.Run("BeforeCommand", func(t *testing.T) {
+		app := newApp()
+		stop := errors.New("stop")
+		var got string
+		app.BeforeCommand = func(_ context.Context, command string) error {
+			got = command + " " + string(app.Config.Output)
+			return stop
+		}
+
+		cmd := New(app)
+		parent := &cobra.Command{Use: "parent"}
+		addStub(parent)
+		cmd.AddCommand(parent)
+		cmd.SetArgs([]string{"parent", "stub", "--config", writeConfig(t, `{"output":"json"}`)})
+
+		if err := cmd.Execute(); !errors.Is(err, stop) {
+			t.Errorf("expected the command to be stopped, got: %v", err)
+		}
+		if got != "parent json" {
+			t.Errorf("expected it to run for parent with the settings read, got: %q", got)
+		}
+	})
 
 	// Verify that a flag overrides the value the config file gives
 	t.Run("Success", func(t *testing.T) {

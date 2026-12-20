@@ -29,6 +29,7 @@ import (
 	"github.com/albeebe/radiocli/internal/commands/colors"
 	"github.com/albeebe/radiocli/internal/commands/config"
 	"github.com/albeebe/radiocli/internal/commands/daemon"
+	"github.com/albeebe/radiocli/internal/commands/database"
 	"github.com/albeebe/radiocli/internal/commands/departments"
 	"github.com/albeebe/radiocli/internal/commands/devices"
 	"github.com/albeebe/radiocli/internal/commands/discover"
@@ -37,6 +38,7 @@ import (
 	"github.com/albeebe/radiocli/internal/commands/headphone"
 	"github.com/albeebe/radiocli/internal/commands/hold"
 	"github.com/albeebe/radiocli/internal/commands/hunt"
+	"github.com/albeebe/radiocli/internal/commands/identify"
 	"github.com/albeebe/radiocli/internal/commands/key"
 	"github.com/albeebe/radiocli/internal/commands/location"
 	"github.com/albeebe/radiocli/internal/commands/menu"
@@ -77,6 +79,7 @@ var commands = []func(*appcontext.App) *cobra.Command{
 	colors.New,
 	config.New,
 	daemon.New,
+	database.New,
 	departments.New,
 	devices.New,
 	discover.New,
@@ -85,6 +88,7 @@ var commands = []func(*appcontext.App) *cobra.Command{
 	headphone.New,
 	hold.New,
 	hunt.New,
+	identify.New,
 	key.New,
 	location.New,
 	menu.New,
@@ -202,7 +206,19 @@ func run() int {
 		return reader
 	}
 
+	// Offer a newer release before the command somebody typed. Only this App is
+	// given it, and only an invocation of its own acts on it, so a command run
+	// for a daemon's client is never held up by a question.
+	app.BeforeCommand = func(ctx context.Context, command string) error {
+		return update.Offer(ctx, app, command)
+	}
+
 	if err := newTree(app).ExecuteContext(ctx); err != nil {
+		// Somebody who updated and then chose not to go on got what they wanted.
+		if errors.Is(err, appcontext.ErrDeclined) {
+			return 0
+		}
+
 		// A scanner somebody else is holding is the one failure with a second
 		// thing worth trying, because a daemon may be holding it precisely so
 		// that this command can queue rather than be refused.

@@ -67,6 +67,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -201,8 +202,61 @@ func SocketDir() string {
 //   - string path of the socket for port
 func SocketPath(port string) string {
 	sum := sha256.Sum256([]byte(port))
-	name := hex.EncodeToString(sum[:8]) + ".sock"
+	name := hex.EncodeToString(sum[:8]) + socketExt
 	return filepath.Join(SocketDir(), name)
+}
+
+// Sockets lists every daemon socket belonging to whoever is running this,
+// whichever scanner each is for.
+//
+// SocketPath answers for one port. This is for a caller with no port to ask
+// about, which wants to know whether any daemon is running at all.
+//
+// Under sudo the answer is not where SocketDir says it is, for two reasons at
+// once: the process is root rather than the account that typed the line, and
+// sudo drops TMPDIR, which on macOS is what names that account's own temporary
+// directory. So a process running as root also looks for the sockets of the
+// account sudo says it came from, in the temporary directory it was given and
+// in each of the per-account ones macOS keeps. The account's number is in the
+// name of the directory, so looking in all of them finds only that account's.
+//
+// A socket listed here may have nobody listening on it. A daemon that was
+// killed leaves its socket behind, and only connecting tells the two apart.
+//
+// Returns:
+//   - the path of each socket, sorted, and empty when there are none
+//   - error if a directory that exists could not be read
+func Sockets() ([]string, error) {
+	dirs := []string{SocketDir()}
+	if uid, ok := sudoUID(); ok {
+		dirs = append(dirs, filepath.Join(tempDir(), "radiocli", socketsFor(uid)))
+
+		// The only error Glob gives is for a malformed pattern, and this one is
+		// fixed, so there is nothing to report.
+		found, _ := filepath.Glob(filepath.Join(userTempDirs, "radiocli", socketsFor(uid)))
+		dirs = append(dirs, found...)
+	}
+
+	var paths []string
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			// Nobody has started a daemon from here, which is the usual case.
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("reading %s: %w", dir, err)
+		}
+		for _, entry := range entries {
+			if filepath.Ext(entry.Name()) == socketExt {
+				paths = append(paths, filepath.Join(dir, entry.Name()))
+			}
+		}
+	}
+
+	// A sudo that was told to keep TMPDIR leads to one directory by two routes.
+	slices.Sort(paths)
+	return slices.Compact(paths), nil
 }
 
 // describe records who holds the lock, as three lines: process ID, the command
@@ -371,4 +425,24 @@ func socketsFor(uid int) string {
 		return "sockets"
 	}
 	return fmt.Sprintf("sockets-%d", uid)
+}
+
+// sudoUID reports which account is behind a process started with sudo.
+//
+// SUDO_UID is only believed when the process is root. Anybody can set a
+// variable, and for an ordinary account it would be naming somebody else's
+// sockets, which that account could not reach anyway.
+//
+// Returns:
+//   - the numeric id of the account that ran sudo
+//   - false when this is not root, or was not started by sudo
+func sudoUID() (int, bool) {
+	if getuid() != 0 {
+		return 0, false
+	}
+	uid, err := strconv.Atoi(os.Getenv("SUDO_UID"))
+	if err != nil || uid < 0 {
+		return 0, false
+	}
+	return uid, true
 }

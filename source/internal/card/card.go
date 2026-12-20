@@ -2,7 +2,14 @@
 // Author: Alan Beebe
 // Created: 8/2/2026
 
-package backup
+// Package card finds a scanner's memory card on this computer and says which
+// radio wrote it.
+//
+// The card is only reachable when the scanner is started in mass storage mode,
+// which replaces the serial port. So a command that reads it can never talk to
+// the scanner in the same run, and the two that do, "backup" and "database
+// import", share this rather than each looking for the card their own way.
+package card
 
 import (
 	"fmt"
@@ -13,12 +20,12 @@ import (
 	"strings"
 )
 
-// describe names the radio a card came from, for a message or a folder name.
+// Describe names the radio a card came from, for a message or a folder name.
 //
 // Returns:
 //   - string naming the model and the serial, the model alone when the serial
 //     was not read, and "an unidentified scanner" when neither was
-func (c card) describe() string {
+func (c Card) Describe() string {
 	if c.Model == "" {
 		return "an unidentified scanner"
 	}
@@ -28,15 +35,15 @@ func (c card) describe() string {
 	return c.Model + " " + c.Serial
 }
 
-// dir is the path to the scanner's directory on the card.
+// Dir is the path to the scanner's directory on the card.
 //
 // Returns:
 //   - string holding the path to the scanner's directory inside the volume
-func (c card) dir() string {
-	return filepath.Join(c.Root, cardDir)
+func (c Card) Dir() string {
+	return filepath.Join(c.Root, DirName)
 }
 
-// findCard locates a mounted scanner card.
+// Find locates a mounted scanner card.
 //
 // It identifies a card by its contents rather than by its volume name, because
 // the card is formatted without one: it mounts as "NO NAME" on macOS and as
@@ -44,14 +51,14 @@ func (c card) dir() string {
 // reliable marker.
 //
 // Returns:
-//   - card describing the first card found, and which radio wrote it
+//   - Card describing the first card found, and which radio wrote it
 //   - error if no scanner card is mounted
 //
 // Errors:
-//   - errNoCard: if nothing under this platform's mount points holds the
+//   - ErrNoCard: if nothing under this platform's mount points holds the
 //     scanner's directory
-func findCard() (card, error) {
-	for _, dir := range mountDirs() {
+func Find() (Card, error) {
+	for _, dir := range MountDirs() {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			// A directory that cannot be listed is not an error worth
@@ -61,15 +68,15 @@ func findCard() (card, error) {
 		}
 		for _, e := range entries {
 			root := filepath.Join(dir, e.Name())
-			if c, ok := readCard(root); ok {
+			if c, ok := read(root); ok {
 				return c, nil
 			}
 		}
 	}
-	return card{}, errNoCard
+	return Card{}, ErrNoCard
 }
 
-// openCard identifies the card at an explicit path.
+// Open identifies the card at an explicit path.
 //
 // The path may be the volume or the scanner's directory inside it. Accepting
 // both means a user who tab-completed one directory too far still gets what
@@ -79,22 +86,22 @@ func findCard() (card, error) {
 //   - path: the card's volume, or the scanner's directory inside it
 //
 // Returns:
-//   - card describing what is at path, and which radio wrote it
+//   - Card describing what is at path, and which radio wrote it
 //   - error if path holds no scanner card
-func openCard(path string) (card, error) {
-	if c, ok := readCard(path); ok {
+func Open(path string) (Card, error) {
+	if c, ok := read(path); ok {
 		return c, nil
 	}
-	if filepath.Base(path) == cardDir {
-		if c, ok := readCard(filepath.Dir(path)); ok {
+	if filepath.Base(path) == DirName {
+		if c, ok := read(filepath.Dir(path)); ok {
 			return c, nil
 		}
 	}
-	return card{}, fmt.Errorf("%s does not hold a scanner card: expected a %s directory inside it",
-		path, cardDir)
+	return Card{}, fmt.Errorf("%s does not hold a scanner card: expected a %s directory inside it",
+		path, DirName)
 }
 
-// readCard reports whether root is a scanner card, and identifies it.
+// read reports whether root is a scanner card, and identifies it.
 //
 // A card whose identity file is missing or unreadable is still a card, so this
 // returns true with whatever it could read rather than rejecting it. Refusing
@@ -104,16 +111,16 @@ func openCard(path string) (card, error) {
 //   - root: path to the volume the scanner's directory would sit at the root of
 //
 // Returns:
-//   - card holding root, and whatever the identity file named, which is left
+//   - Card holding root, and whatever the identity file named, which is left
 //     empty when the file is missing or unreadable
 //   - bool reporting whether root is a scanner card at all
-func readCard(root string) (card, bool) {
-	dir := filepath.Join(root, cardDir)
+func read(root string) (Card, bool) {
+	dir := filepath.Join(root, DirName)
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return card{}, false
+		return Card{}, false
 	}
 
-	c := card{Root: root}
+	c := Card{Root: root}
 	data, err := os.ReadFile(filepath.Join(dir, infoFile))
 	if err != nil {
 		return c, true
@@ -137,7 +144,7 @@ func readCard(root string) (card, bool) {
 // volumeDirs lists the directories this platform mounts removable media under.
 //
 // Windows is absent because it mounts volumes as drive letters rather than
-// inside a directory, and openCard handles an explicit path on every platform,
+// inside a directory, and Open handles an explicit path on every platform,
 // so a Windows user passes --source instead.
 //
 // Returns:

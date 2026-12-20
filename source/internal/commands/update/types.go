@@ -7,16 +7,31 @@ package update
 import (
 	"archive/zip"
 	"errors"
+	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"time"
+
+	"github.com/albeebe/radiocli/internal/broker"
+	"github.com/albeebe/radiocli/internal/terminal"
 )
 
 // apiVersion is the GitHub REST API version this asks for by name, so a later
 // default cannot change the shape of what comes back.
 const apiVersion = "2022-11-28"
+
+// The size of the progress bar, in columns. barOverhead is everything on the
+// line that is not the bar, with room for sizes up to 99.9 MB, and minBarCells
+// is the narrowest bar worth drawing.
+const (
+	barCells    = 30
+	barOverhead = 42
+	minBarCells = 10
+)
 
 // checksumsAsset is the file every release publishes listing the SHA-256 of
 // each of its other assets. Nothing is installed that this file does not
@@ -41,6 +56,10 @@ const maxChecksumsBytes = 1 << 16
 // discarded. The body is drained so the connection can be reused, not because
 // anything in it is wanted.
 const maxErrorBytes = 4096
+
+// offerEvery is how often a newer release is looked for, and so how often
+// somebody who keeps saying no is asked.
+const offerEvery = 24 * time.Hour
 
 // oldSuffix names the file the running program is moved aside to on Windows,
 // which cannot overwrite the image of a running process but can rename it.
@@ -72,6 +91,11 @@ const (
 // and the cleanup never runs.
 const tempPattern = ".radiocli-update-*"
 
+// answerTimeout is how long the offer to install waits. A person at the terminal
+// answers well inside it, and it is what gets an automated caller that slipped
+// past every other check moving again. It is a var so tests can shorten it.
+var answerTimeout = 30 * time.Second
+
 // apiBaseURL is where the GitHub API lives. It is a var so tests can point it
 // at a local server.
 var apiBaseURL = "https://api.github.com"
@@ -96,6 +120,10 @@ var errDevBuild = errors.New(
 		"It was built from a source checkout rather than downloaded, and replacing it\n" +
 		"would overwrite whatever it was built to test. Pass --force to install the\n" +
 		"release over it anyway.")
+
+// errNoAnswer is returned when a question went unanswered, because the time ran
+// out or the input ended.
+var errNoAnswer = errors.New("nobody answered")
 
 // errNotWritable is returned when the program cannot write to the directory it
 // is installed in. It is a sentinel so the message can be wrapped with the
@@ -125,6 +153,9 @@ var (
 	goos   = runtime.GOOS
 )
 
+// lookPath finds a program. It is a var so tests can pretend sudo is missing.
+var lookPath = exec.LookPath
+
 // maxArchiveBytes caps the release archive that will be downloaded. The largest
 // today is the universal macOS zip at about 5 MB, so this is roomy enough to
 // outlast years of growth while still refusing something that is not a release
@@ -150,6 +181,24 @@ var maxBinaryBytes int64 = 192 << 20
 // are set with a context instead.
 var httpClient = &http.Client{}
 
+// noOffer names the commands an update is never offered in front of. Two of them
+// are how somebody deals with updates, and being asked on the way to turning the
+// question off would be rude. A daemon may have been started by another program,
+// and completion's output is read by a shell.
+var noOffer = map[string]bool{
+	"completion": true,
+	"config":     true,
+	"daemon":     true,
+	"update":     true,
+}
+
+// now reads the clock. It is a var so tests can set it.
+var now = time.Now
+
+// offerTimeout is how long looking for a release may hold up a command. GitHub
+// answers in a fraction of it. It is a var so tests can shorten it.
+var offerTimeout = 2 * time.Second
+
 // openZip opens a zip archive. It is a var so tests can drive the failure a
 // truncated or corrupt archive would cause.
 var openZip = zip.OpenReader
@@ -162,9 +211,52 @@ var removeFile = os.Remove
 // failures the replacement has to recover from.
 var renameFile = os.Rename
 
+// replaceProcess turns this process into another program. It only returns when
+// that failed. It is a var so tests can survive it.
+//
+// Windows has no such thing, and never gets here: see terminal.Typed.
+var replaceProcess = syscall.Exec
+
+// runProgram runs a program on this one's own terminal and waits for it. It is a
+// var so tests can substitute a fake.
+var runProgram = func(argv []string) error {
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
+// runningDaemons finds the daemons this account is running. It is a var so tests
+// can substitute a fake, and never go looking for the developer's own.
+var runningDaemons = broker.Daemons
+
 // statFile reads a file's details. It is a var so tests can drive the failure
 // a file that cannot be read would cause.
 var statFile = os.Stat
+
+// terminalWidth reports how wide the terminal behind a stream is, and 0 when it
+// is not one. It is a var so tests can draw on a buffer.
+var terminalWidth = terminal.Width
+
+// typedByPerson reports whether somebody typed this command at a terminal. It is
+// a var so tests can pretend somebody did.
+var typedByPerson = terminal.Typed
+
+// unattended are environment variables that say nobody is reading: the one build
+// servers set, the ones AI agents set in the terminals they drive, and one for
+// anybody who wants to say so themselves.
+var unattended = []string{
+	"AI_AGENT",
+	"CI",
+	"CLAUDECODE",
+	"CODEX_SANDBOX",
+	"CURSOR_AGENT",
+	"GEMINI_CLI",
+	"RADIOCLI_NO_UPDATE_CHECK",
+}
+
+// userCacheDir locates the directory the last check is written down in. It is a
+// var so tests never touch the real one.
+var userCacheDir = os.UserCacheDir
 
 // asset is the release file this platform installs, and what to take out of it.
 type asset struct {
@@ -183,6 +275,22 @@ type asset struct {
 	platform string
 }
 
+// daemon is a running daemon left behind by an install.
+type daemon struct {
+	// Port is the serial port it holds, and is empty when it did not say, which
+	// a daemon from v0.7.0 or earlier does not.
+	Port string `json:"port,omitempty"`
+
+	// Version is the build it is still running.
+	Version string `json:"version"`
+}
+
+// lastCheck is what is written down between runs.
+type lastCheck struct {
+	// Checked is when a newer release was last looked for.
+	Checked time.Time `json:"checked"`
+}
+
 // options is what the flags set.
 type options struct {
 	// check reports whether a newer release exists and changes nothing.
@@ -195,6 +303,15 @@ type options struct {
 	// version names a published release to install instead of the newest one,
 	// which is how somebody goes back to an older one.
 	version string
+}
+
+// progress draws a download as it arrives. A nil one draws nothing.
+type progress struct {
+	out   io.Writer // Terminal the bar is drawn on
+	cells int       // How many columns the bar itself has
+	total int64     // How many bytes are coming, or 0 when nobody said
+	done  int64     // How many have arrived
+	last  string    // What was last drawn, so the same thing is not drawn twice
 }
 
 // release is a published release, carrying only the fields this reads.
@@ -246,6 +363,12 @@ type report struct {
 	// 3339. Published is empty when GitHub reported none.
 	URL       string `json:"url"`
 	Published string `json:"published,omitempty"`
+
+	// Daemons are the running daemons still on another version, and
+	// DaemonsChecked says whether looking for them finished. Both are needed,
+	// because an empty list from a check that failed is not an answer.
+	Daemons        []daemon `json:"daemons"`
+	DaemonsChecked bool     `json:"daemonsChecked"`
 }
 
 // status is what --check prints. It is a named type for the same reason report

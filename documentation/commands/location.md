@@ -1,7 +1,8 @@
 # location
 
-Reports the position the scanner is working from, and sets it from a zip code.
-Run it to see where the scanner thinks it is, or to point it somewhere else.
+Reports the position the scanner is working from, sets it from a zip code, and
+finds where the scanner is now with its GPS. Run it to see where the scanner
+thinks it is, to find out where it really is, or to point it somewhere else.
 
 ## Overview
 
@@ -17,20 +18,24 @@ reports Green Bank, and still reports Green Bank after a power cycle.
 [`gps`](#location-gps) is the way back.
 
 So read this as "what is the scanner scanning around", not "where is the
-scanner".
+scanner". **To find out where the scanner is right now, use
+[`location current`](#location-current).** It asks the GPS, waits for an answer,
+and fails rather than giving a position the GPS did not find.
 
 The bare command only reads. [`set`](#location-set) and [`gps`](#location-gps)
-write, and they do so by driving the scanner's own menus, so they stop the
-scanner scanning while they run and return it afterwards. It needs a scanner,
+change the scanner, and `current` puts back anything it changes. All three drive
+the scanner's own menus, so they stop the scanner scanning while they run and
+return it afterwards. It needs a scanner,
 which is the only one attached unless `--device` names another.
 
 ## Usage
 
 ```
 radiocli location [flags]
+radiocli location current [--timeout <duration>] [flags]
 radiocli location set <zip> [--range <miles>] [flags]
 radiocli location set --position <latitude>,<longitude> [--range <miles>] [flags]
-radiocli location gps [--wait] [flags]
+radiocli location gps [--wait [--timeout <duration>]] [flags]
 radiocli location gps --off [flags]
 radiocli location gps --status [flags]
 ```
@@ -42,7 +47,8 @@ radiocli location gps --status [flags]
 | `<zip>` | Yes, for `set`, unless `--position` is given | none | Five digit US zip code to point the scanner at. |
 | `--position` | No | none | Latitude and longitude to set directly, as `38.433056,-79.839722`. |
 | `--range` | No | `10` for a zip, unchanged for a position | Radius in whole miles to draw database channels from. `1` to `50`. |
-| `--wait` | No | `false` | For `gps`: wait for the receiver to produce a fix before returning. |
+| `--timeout` | No | `10m0s` | For `current`, and for `gps` with `--wait`: how long to wait for the GPS to find its position. |
+| `--wait` | No | `false` | For `gps`: wait for the GPS to find its position before returning. |
 | `--off` | No | `false` | For `gps`: switch the GPS off, leaving the position where it is. |
 | `--status` | No | `false` | For `gps`: report whether the GPS is on. Changes nothing. |
 
@@ -101,12 +107,21 @@ be typed: a digit overwrites the character under a cursor that then advances,
 so `10.0` with a `5` typed becomes `50.0`, and the two integer digits are the
 whole of what can be reached.
 
+### `--timeout`
+
+A number and a unit, `s`, `m` or `h`, such as `90s`, `5m` or `1m30s`. It has to be
+longer than zero. With `gps`, it is refused unless `--wait` is given too.
+
+A program that runs `radiocli` and stops it after a time limit of its own needs
+that limit to be longer than `--timeout`. Allow 30 seconds more, for putting the
+scanner back.
+
 ### Global flags that change these commands
 
 - `--device` names the scanner to use. Get the value from the `port` column of
   [`devices`](devices.md). Only needed when more than one scanner is attached.
 - `--output` selects whether the result is printed as lines or as JSON.
-- `--pace` applies to `set` and `gps`, which press keys. It does nothing for
+- `--pace` applies to `current`, `set` and `gps`, which press keys. It does nothing for
   the bare command, which only reads.
 
 ## Examples
@@ -199,6 +214,57 @@ Under `--output json`, stdout holds one object:
 | `latitude` | number | Degrees north of the equator, negative south. |
 | `longitude` | number | Degrees east of Greenwich, negative west. |
 | `range` | number | Radius in miles database channels are drawn from. `0` means none is set. |
+
+## `location current`
+
+`current` finds where the scanner is, using its GPS:
+
+```
+$ radiocli location current
+latitude:   38.433056
+longitude:  -79.839722
+position:   38.433056, -79.839722
+satellites: 6
+```
+
+**It only ever reports a position the GPS found.** It reads the scanner's own GPS
+screen, which says whether the GPS has one. If there is none before `--timeout`
+runs out, nothing is written to stdout and the command exits `1`.
+
+**It leaves the scanner set up as it was.** If the GPS was off, it is switched on
+for this, then switched off again, and the position and range the scanner was
+using are put back. If the GPS was already on, it stays on. This also happens when
+there is no answer, and when you stop the command with Ctrl-C. It does not happen
+if the command is killed outright: then run
+[`location gps --off`](#--off) and [put the position back](#putting-a-position-back).
+
+**It can take several minutes.** A GPS that is already on and has its position
+answers in about a second. One that was off has to find satellites first.
+Measured indoors, that took from 20 seconds to 6 and a half minutes. It is
+quicker outdoors or near a window. When there is no answer straight away, a note
+on stderr says how long it will wait.
+
+**The scanner does not scan while this runs.** It stays on its GPS screen until
+there is an answer, and anything it was holding is released afterwards, except a
+weather channel. To get quick answers later, leave the GPS on with
+[`location gps`](#location-gps). The scanner then scans around wherever it is.
+
+Under `--output json`, stdout holds one object:
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `latitude` | number | Degrees north of the equator, negative south. |
+| `longitude` | number | Degrees east of Greenwich, negative west. |
+| `satellites` | number | How many satellites the GPS is using. |
+
+```
+$ radiocli location current -o json
+{
+  "latitude": 38.433056,
+  "longitude": -79.839722,
+  "satellites": 6
+}
+```
 
 ## `location set`
 
@@ -325,15 +391,35 @@ $ radiocli location gps
 source:    GPS
 position:  38.433059, -79.839714
 range:     10.0 miles
+fix:       yes
+```
+
+`fix` is `yes` when the GPS has found its position, and `no` when it has not.
+**When it is `no`, the position is the one the scanner was already using**, and is
+not where the scanner is. To ask where the scanner is without leaving the GPS on,
+use [`location current`](#location-current).
+
+Under `--output json`, stdout holds `latitude`, `longitude` and `range`, as for the
+bare command, and `fix`, a boolean:
+
+```
+$ radiocli location gps -o json
+{
+  "latitude": 38.433059,
+  "longitude": -79.839714,
+  "range": 10,
+  "fix": true
+}
 ```
 
 | Parameter | Required | Default | Description |
 | --------- | -------- | ------- | ----------- |
 | `--off` | No | `false` | Switch the GPS off, leaving the position where it is. |
 | `--status` | No | `false` | Report whether the GPS is on. Changes nothing. |
-| `--wait` | No | `false` | Wait for the receiver to produce a fix before returning. |
+| `--wait` | No | `false` | Wait for the GPS to find its position before returning. |
+| `--timeout` | No | `10m0s` | How long `--wait` waits. Refused without `--wait`. |
 
-The three are mutually exclusive. Passing two is refused before the scanner is
+`--off`, `--status` and `--wait` are mutually exclusive. Passing two is refused before the scanner is
 touched.
 
 **Setting a zip code switches the GPS off.** That is why a zip stays put
@@ -422,28 +508,24 @@ scanner indoors:
 | Already near the real position | seconds, a warm start |
 | A zip 300km away | around 50 seconds |
 | A zip 1,300km away | around 135 seconds |
+| GPS off beforehand, at the real position | 307 seconds, and 389 on another run |
 
-The further the zip had displaced it, the more sky the receiver has to search.
 Blocking the command on that would mean waiting on satellites to report work
 that had already finished.
 
-**The position reported may still be the old one.** When the receiver has not
-produced a fix yet, the scanner keeps reporting whatever was set by hand, and
-the two are indistinguishable by looking. A note on stderr says so when it
-happens:
+**The position reported may still be the old one.** When the GPS has not found its
+position yet, `fix` is `no` and a note on stderr says so, in both output formats:
 
 ```
-That position is the one that was set by hand. The receiver has not produced its own fix yet.
-Run "radiocli location" in a minute to see it move.
+The GPS has not found its position yet. The position below is the one the
+scanner was already using, which may not be where it is.
+Run "radiocli location gps --wait" to wait for it.
 ```
-
-Watching it move is how you know the receiver has taken over. A live fix
-wanders by a metre or two between readings; a position set by hand does not
-move at all.
 
 **`--wait` sits through it**, for a script that needs the real position before
-carrying on. It gives up after 90 seconds and reports the position anyway,
-rather than failing, because the GPS is genuinely on either way.
+carrying on. The scanner stays on its GPS screen and does not scan until then. If
+`--timeout` runs out, the command still exits `0` with `fix` as `no`, because the
+GPS is on either way. Check `fix` before using the position.
 
 The range is left alone, in both directions. A zip sets it to 10 miles, and
 that survives switching the GPS on and off again, so the position follows the
@@ -473,6 +555,12 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: looking for "Set Your Location" in the top menu: <detail>` | The menu is not laid out as expected, which a firmware change could cause. | Run [`screen`](screen.md) with the top menu open to see what it holds. |
 | `error: the position was set to <zip>, but its range was not: <detail>` | The zip took, the range did not. | Run `radiocli location` to see where the scanner is, and set the range again. |
 | `error: the scanner still shows "<value>" for "Set GPS Function": it was not set to "<value>"` | The GPS setting did not change. | Run [`screen`](screen.md) with that menu open to see what it holds. |
+| `error: the GPS did not find its position within <duration>: it can take several minutes, and longer indoors` | `current` ran out of time. The scanner was put back as it was. | Move the scanner near a window or outdoors, or pass a longer `--timeout`. |
+| `error: the scanner was not put back to <position> with its GPS off: <detail>` | `current` switched the GPS on and could not undo it. | Run `radiocli location gps --off`, then `radiocli location set --position` with the position in the message. |
+| `error: reading the GPS screen: <detail>` | The scanner stopped answering while the GPS was being waited for. | Check it is still plugged in and switched on. |
+| `error: the scanner is still on its GPS screen` | The scanner would not leave the screen. | Run `radiocli menu close`. |
+| `error: --timeout is <duration>: want longer than zero, such as 90s or 5m` | `--timeout` was zero or negative. | Give a longer one. |
+| `error: --timeout is how long --wait waits: pass --wait as well` | `gps` was given `--timeout` alone. | Add `--wait`. |
 | `error: --off changes the setting and --status only reads it: choose one` | Both were passed. | Keep one. |
 | `error: --status only reads the setting, so there is no fix to wait for` | `--status` was passed with `--wait`. | Drop `--wait`. |
 | `error: --wait waits for the receiver to find the scanner, which is not something switching the GPS off does` | `--off` was passed with `--wait`. | Drop `--wait`. |

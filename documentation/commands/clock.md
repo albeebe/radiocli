@@ -7,26 +7,27 @@ to put the scanner back in step with this computer.
 ## Overview
 
 The scanner keeps its own clock, powered by the scanner rather than by the
-computer, and it is what stamps anything the scanner records. That clock drifts
-on its own schedule, and a scanner left long enough without power loses the time
-entirely and starts again from a date that means nothing. `clock` on its own
-reads what the scanner holds and prints it: the date, the time of day, whether
-daylight saving is being applied, and whether the clock is still running. It
-also says how far the scanner has drifted from this computer, because a gap of
-an hour or a day is what the reader is usually looking for and is easy to miss
-in a row of digits.
+computer, and it is what stamps anything the scanner records. `clock` on its own
+prints the date, the time of day, whether daylight saving is being applied, and
+whether the clock is still running, and says how far the scanner is from this
+computer. `clock sync` is the repair: it sets the time zone, daylight saving,
+date and time on the scanner to match this computer. `clock set` changes the
+date, the time of day, or both to values of your own, and leaves the time zone
+alone. `clock zone` reports the time zone the scanner is set to, and
+`clock zone set` changes it. Only `sync`, `set` and `zone set` change the
+scanner, and every change is kept after the command exits. All of them need a
+scanner, which is the only one attached unless `--device` names another.
 
-Two subcommands correct it. `clock sync` copies this computer's current time
-onto the scanner, which is the usual repair. `clock set` takes a date and time
-of your own, for a scanner that should read something other than what this
-computer says, and accepts a date or a time on its own to change just that half
-while leaving the other exactly as it was. Both print what the scanner holds
-afterwards rather than what it was asked for, so a value the scanner did not
-take is visible straight away instead of being reported as a success. Reading
-and writing are separate words on purpose: the short form can only ever read,
-so checking the clock can never turn into changing it by mistake. All three
-forms need a scanner, which is the only one attached unless `--device` names
-another.
+**A scanner with its GPS on works out its own time**, as the time from the
+satellites plus its time zone, plus an hour when daylight saving is on. If those
+two settings come to the wrong offset, a time you have just corrected goes wrong
+again, commonly by an hour. Use `clock sync`, which sets all three, rather than
+`clock set`. [`location gps --status`](location.md) says whether the GPS is on.
+
+**`clock sync`, `clock zone` and `clock zone set` stop the scan for a moment.**
+The time zone is only in the scanner's menus, so they walk into Settings and back
+out. Anything the scanner was holding is released, except a weather channel. The
+bare `clock` and `clock set` do not touch the menus.
 
 ## Usage
 
@@ -34,17 +35,19 @@ another.
 radiocli clock [flags]
 radiocli clock sync [flags]
 radiocli clock set <datetime> [flags]
+radiocli clock zone [flags]
+radiocli clock zone set <offset> [flags]
 ```
 
 ## Parameters
 
-`clock` takes no flags of its own. `clock sync` and `clock set` share one flag,
-and `clock set` takes one argument.
+`clock` and `clock zone` take no arguments and no flags of their own.
 
 | Parameter | Required | Default | Description |
 | --------- | -------- | ------- | ----------- |
-| `<datetime>` | Yes | none | The date and time to set, for `clock set` only. |
-| `--dst` | No | whatever this computer applies to that date | Tell the scanner daylight saving is in force. Accepted by `clock set` and `clock sync`. |
+| `<datetime>` | Yes, for `clock set` | none | The date, the time of day, or both. |
+| `<offset>` | Yes, for `clock zone set` | none | The time zone, as an offset from UTC without daylight saving. |
+| `--dst` | No | `sync`: match this computer. `set`: leave the scanner's as it is. | For `sync` and `set`: turn daylight saving on, or off with `--dst=false`. |
 
 ### `<datetime>`
 
@@ -93,20 +96,42 @@ daylight: yes
 clock:    running
 ```
 
+### `<offset>`
+
+The time zone to set, as an offset from UTC. Leave daylight saving out of it: the
+scanner adds that hour itself when its daylight saving is on. US Eastern time is
+`UTC-5` all year.
+
+The scanner takes every half hour from `UTC-14` to `UTC+14`. An offset is written
+as an optional `UTC` or `GMT` in any case, a `+` or `-`, one or two digits of
+hours, and optionally two digits of minutes with or without a colon: `UTC-5`,
+`UTC-05:00`, `GMT+5:30`, `+0530`. Zero is `UTC`, `GMT`, `UTC0`, `GMT0` or `0`.
+Names such as `EST` are refused.
+
+An offset that starts with `-` reads as a flag, so write `UTC-5` rather than
+`-5`:
+
+```
+$ radiocli clock zone set -5
+error: unknown shorthand flag: '5' in -5
+Write a time zone behind UTC as "UTC-5" rather than "-5"
+```
+
+Daylight saving is left as it is. With the GPS off, the time the scanner shows
+does not change either.
+
 ### `--dst`
 
-Whether to tell the scanner that daylight saving is in force. Left alone, the
-answer is taken from this computer, which already knows whether its own zone
-applies daylight saving on the date being set, so the scanner ends up agreeing
-with the computer without anything being typed. The date it is judged against
-is the one the scanner ends up on, so moving a scanner from June to December
-with a date alone turns daylight saving off even though the value written
-mentioned nothing about it.
+Whether the scanner adds an hour for daylight saving.
 
-Pass `--dst` to assert it, or `--dst=false` to deny it, when the scanner should
-disagree with this computer. The flag is only consulted when it is actually
-typed, so its `false` default can never quietly turn daylight saving off on a
-scanner that had it on.
+For `sync`, leaving it out matches this computer: on when daylight saving is in
+force here now, off when it is not. If you pass it, the time zone is set to make
+up the difference, so the two still come to this computer's offset. On a computer
+in US Eastern summer time, `clock sync` sets `UTC-5` with daylight saving on, and
+`clock sync --dst=false` sets `UTC-4` with it off.
+
+For `set`, leaving it out keeps what the scanner has, whatever date is being set.
+If you pass it, only the flag changes and the time zone does not.
 
 The bare command takes no arguments or flags of its own. `radiocli clock 14:30`
 is an error, not a shorthand for `clock set`:
@@ -122,9 +147,9 @@ error: unknown command "14:30" for "radiocli clock"
   column of [`devices`](devices.md). Only needed when more than one scanner is
   attached.
 - `--output` selects whether the reading is printed as lines or as JSON. It
-  applies to `set` and `sync` as well as to the bare command.
-
-`--pace` has no effect here. None of these forms presses keys.
+  applies to every form.
+- `--pace` sets how quickly `sync`, `zone` and `zone set` press keys in the
+  scanner's menus. It has no effect on the bare command or on `set`.
 
 ## Examples
 
@@ -145,10 +170,30 @@ Correcting it from this computer:
 
 ```
 $ radiocli clock sync
-date:     2026-08-02
-time:     14:52:03
-daylight: yes
+date:     2026-12-20
+time:     10:15:55
+daylight: no
+zone:     UTC-05:00
 clock:    running
+```
+
+Seeing the time zone behind a clock that keeps going an hour out:
+
+```
+$ radiocli clock zone
+zone:     UTC-05:00
+daylight: yes
+offset:   UTC-04:00
+
+The scanner's settings come to UTC-04:00, and this computer is at UTC-05:00.
+With its GPS on, the scanner's clock will be out by the difference.
+Run "radiocli clock sync" to match this computer.
+```
+
+Choosing a time zone by hand:
+
+```
+radiocli clock zone set UTC-5
 ```
 
 Setting a date and time by hand:
@@ -181,7 +226,7 @@ daylight: yes
 clock:    running
 ```
 
-Setting a scanner that should not apply daylight saving:
+Matching this computer with daylight saving off on the scanner:
 
 ```
 radiocli clock sync --dst=false
@@ -207,11 +252,10 @@ radiocli --device /dev/cu.usbmodem00000000000011 clock sync
 
 ## Output
 
-The reading goes to stdout, from all three forms. The drift note, the
-stopped-clock warning, and the mismatch warning go to stderr, as do debug logs
-from `--verbose`.
+The reading goes to stdout, from every form. Every note and warning goes to
+stderr, as do debug logs from `--verbose`.
 
-Under `--output text`, stdout holds four lines, with the labels padded so the
+Under `--output text`, the bare command, `set` and `sync` print these lines, with the labels padded so the
 values line up:
 
 ```
@@ -223,16 +267,44 @@ clock:    running
 
 The `date` and `time` lines are the digits the scanner reports, printed as
 given. They are not converted into this computer's time zone, because the
-scanner reports a wall clock reading rather than a moment in time, and it does
-not say which zone it believes it is in. For the same reason, a value passed to
+scanner reports a wall clock reading rather than a moment in time, and the
+reading does not include its time zone. For the same reason, a value passed to
 `clock set` is read in this computer's zone and sent as written.
 
 The `daylight` line is `yes` or `no`. The `clock` line is `running`, or
 `not running` when the scanner's real time clock has stopped, which happens
 after the scanner has been without power long enough.
 
-`sync` and `set` print the same four lines, holding what the scanner reports
-after the change rather than what it was asked for.
+`sync` adds a `zone` line before `clock`, holding the scanner's time zone without
+daylight saving. `sync` and `set` print what the scanner reports after the change
+rather than what it was asked for.
+
+`zone` and `zone set` print three lines: the time zone, whether daylight saving
+is on, and the offset from UTC the two come to:
+
+```
+zone:     UTC-05:00
+daylight: no
+offset:   UTC-05:00
+```
+
+When that offset is not the one this computer is at, a note on stderr gives both.
+
+When the scanner's daylight saving is not what this computer would apply on the
+date the scanner shows, the bare command says so on stderr, even when the two
+clocks agree. `set` says the same unless `--dst` was passed. Both print it under
+`--output json` too:
+
+```
+The scanner has daylight saving on, and for that date this computer has it off.
+With its GPS on, the scanner's clock will be an hour out unless its time zone
+makes up for it. Run "radiocli clock sync" to set both from this computer, or
+"radiocli clock zone" to see the time zone.
+```
+
+When this computer is in a time zone that is not a whole number of half hours
+from UTC, `sync` sets the date, time and daylight saving, leaves the scanner's
+time zone alone, and says so on stderr.
 
 When the two clocks are a minute or more apart, a note follows on stderr,
 rounded to whichever of days, hours, or minutes says the most:
@@ -263,9 +335,9 @@ Three seconds is the allowance rather than an exact match, because writing the
 clock and reading it back takes long enough to cross a second boundary, and the
 scanner keeps no resolution finer than a second.
 
-Under `--output json`, stdout holds one object, the same from all three forms.
-All four fields are always present, and no drift is reported, since the reading
-and this computer's clock are both available to whatever consumes it:
+Under `--output json`, the bare command, `set` and `sync` print one object. No
+drift is reported, since the reading and this computer's clock are both available
+to whatever consumes it:
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
@@ -273,6 +345,16 @@ and this computer's clock are both available to whatever consumes it:
 | `time` | string | The scanner's time of day as `HH:MM:SS` on a 24 hour clock, such as `14:52:03`. Seconds are reported; the scanner keeps no finer resolution. |
 | `daylightSaving` | boolean | Whether the scanner is applying daylight saving to the time it reports. |
 | `valid` | boolean | Whether the scanner's clock is running. False means the reported date and time are unreliable. |
+| `zone` | string | From `sync` only, and absent otherwise. The scanner's time zone as an offset from UTC without daylight saving, such as `-05:00`. |
+
+`zone` and `zone set` print a different object, with all three fields always
+present:
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `zone` | string | The scanner's time zone as an offset from UTC without daylight saving, such as `-05:00`. |
+| `daylightSaving` | boolean | Whether the scanner is adding an hour for daylight saving. |
+| `offset` | string | What the two come to, such as `-04:00`. |
 
 ## Errors
 
@@ -288,10 +370,17 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: opening <port>: no such file or directory (run "radiocli devices" to see what is attached)` | The named port does not exist. | Run [`devices`](devices.md) to find the current port, and pass that. |
 | `error: reading the clock: <detail>` | The scanner answered, but not with a clock reading it could parse. | Run with `--verbose` to see the raw exchange, and check the firmware version with [`status`](status.md). |
 | `error: reading the clock before changing it: <detail>` | `clock set` was given only a date or only a time, and the scanner would not report the half that was to be kept. Nothing was changed. | Give a full date and time, which needs no reading first, or use `clock sync`. |
+| `error: accepts 1 arg(s), received 0` from `clock zone set` | No time zone was given. | Give an offset such as `UTC-5`. |
+| `error: invalid time zone "<value>": want an offset from UTC such as "UTC-5" or "UTC+5:30"` | The value is not an offset from UTC. | Write it as an offset. Names are not accepted. |
+| `error: the scanner has no setting for <offset>: it takes every half hour from UTC-14:00 to UTC+14:00` | The offset is not in the scanner's list. | Choose one that is. |
+| `error: unknown shorthand flag: '5' in -5` followed by how to write it | The offset was typed with a leading `-`. | Write `UTC-5`. |
+| `error: opening the settings menu: <detail>` | The scanner would not open its menus to reach the time zone. With `sync`, nothing was changed. | Run [`scan`](scan.md), then try again. |
+| `error: looking for "<entry>": <detail>` | The scanner's menus do not hold the clock or time zone entry. With `sync`, nothing was changed. | Run [`scan`](scan.md) to leave the menus. `clock set` still sets the time. |
+| `error: the scanner's time zone is still <offset> after setting it to <offset>` | The scanner did not take the time zone. With `sync`, the time was not set either. | Run it again with `--pace slow`. |
 | `error: setting the clock: <detail>` | The scanner refused the change. It answers a value it cannot take right now the same way it answers one it does not understand. | Check the scanner is not held in a menu, and run with `--verbose` to see the raw exchange. |
 | `error: reading the clock back: <detail>` | The change was sent, but the scanner did not report its clock afterwards. | Run `clock` to see where the time actually ended up. The change may well have taken. |
 
-The two input errors are produced before the scanner is opened, so they appear
+The errors about a value you typed are produced before the scanner is opened, so they appear
 whether or not one is attached, and nothing is sent when they do.
 
 Neither a stopped clock nor a value the scanner did not take is an error. Both

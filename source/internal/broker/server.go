@@ -93,7 +93,7 @@ func Serve(ctx context.Context, app *appcontext.App, listenPort string, opts Opt
 		return fmt.Errorf("restricting %s: %w", path, err)
 	}
 
-	s := &Server{app: app, run: runner{app: app}, log: app.Log}
+	s := &Server{app: app, run: runner{app: app}, port: listenPort, log: app.Log}
 
 	// Resolved now, opened later. Naming an input that is not there is a
 	// mistake worth reporting while somebody is still looking at the terminal,

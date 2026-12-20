@@ -21,6 +21,9 @@ frequencies you already have, and never changed. A sweep left there with `--keep
 can be carried on later with `--resume`, and stays until you delete it. Nothing
 is recorded and nothing is written to your computer.
 
+If you have run [`database import`](database.md), it also looks each frequency up
+and names its likeliest user. Without a database it leaves that out.
+
 [`discover list`](#discover-list) shows the sweeps left on the scanner, and
 [`discover delete`](#discover-delete) removes one.
 
@@ -199,7 +202,17 @@ FREQUENCY      HITS  HEARD  TONE  SIGNAL   KNOWN AS
 162.525000MHz  3     9.0s   -     -89 dBm  POCAHONTAS COUNTY / WEATHER / SPRUCE KNOB WX
 ```
 
-The same answer as JSON, over the weather channels:
+With a database imported, the last column names the likeliest user:
+
+```
+$ radiocli discover 162.3-162.6 --for 15s
+Sweeping 162.300000MHz to 162.600000MHz for 15s. Press Ctrl-C to stop early.
+Heard 162.525000MHz.
+FREQUENCY      HITS  HEARD  TONE  SIGNAL   KNOWN AS  DATABASE MATCH
+162.525000MHz  2     13.5s  -     -88 dBm  -         National Weather Service - USA / Weather Radio / Weather Radio 162.525 (possible)
+```
+
+As JSON, over the weather channels, with no database imported:
 
 ```
 $ radiocli -o json discover 162.3-162.6 --for 10s
@@ -218,6 +231,7 @@ Heard 162.525000MHz.
       "known": []
     }
   ],
+  "databaseChecked": false,
   "unchecked": []
 }
 ```
@@ -314,6 +328,7 @@ Under `--output text`, the report is a table, longest heard first:
 | `TONE` | The CTCSS tone, DCS code or NAC decoded on it, or `-`. |
 | `SIGNAL` | The strongest reading, in dBm. Closer to zero is stronger. `-` when it was gone before it could be measured. |
 | `KNOWN AS` | Where the frequency already is in the lists being scanned, as `system / department / channel`, or `system / site` for a trunked site. Several are separated by commas. `-` when it is in none of them. |
+| `DATABASE MATCH` | The likeliest user, as `system / department / channel` or `system / site`, and how good the match is. `-` when nobody is likely. Only there when a database was used. |
 
 `HEARD` counts only time spent on that frequency. The scanner moves on from a
 signal after `--timeout`, and hears nothing else while it is on one.
@@ -322,6 +337,14 @@ signal after `--timeout`, and hears nothing else while it is on one.
 not at the full database. Should part of a long list
 go missing on its way from the scanner, the command names the list on stderr, and
 a channel in the missing part shows as `-`.
+
+`DATABASE MATCH` is the first answer [`identify`](identify.md) would give for the
+frequency and tone, measured from the position the scanner is set to. It is
+`strong` or `possible`, as explained there. An `unlikely` one is left out, because
+it is probably somebody else. It is a guess at who was heard, where `KNOWN AS` is
+what you already have, and `--new` looks only at `KNOWN AS`. If the database
+cannot be read, or the scanner does not say where it is or has no position set,
+the column is left out and stderr says why.
 
 Under `--output json`, stdout holds one object:
 
@@ -337,6 +360,8 @@ Under `--output json`, stdout holds one object:
 | `found[].tone` | string | The tone or code decoded. Absent when there was none. |
 | `found[].signal` | number or null | The strongest reading in dBm. `null` when it could not be measured. |
 | `found[].known` | array | Each place the frequency already is. Empty when it is in none. |
+| `found[].database` | object | The likeliest user, with the fields of `matches[]` in [`identify`](identify.md). Absent when nobody is likely or no database was used. |
+| `databaseChecked` | boolean | Whether the frequencies were looked up in an imported database. |
 | `leftOut` | number | How many `--new` left out of `found`. Absent without `--new`. |
 | `unchecked` | array | The lists that did not arrive whole, so a frequency in them may be missing from `found[].known`. Normally empty. |
 | `session` | string | The name to give `--resume`. Absent when the session was deleted. |

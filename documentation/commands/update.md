@@ -18,7 +18,9 @@ Because the program is replaced where it stands, you need permission to write to
 the directory holding it, which for an install in `/usr/local/bin` means running
 the command with `sudo`. It will never do that for you. The `--check` flag makes
 the command report and stop, changing nothing and needing no write permission at
-all.
+all. You do not have to remember to check: once a day `radiocli` looks for a
+newer release by itself and offers to install it, but only when a person is
+typing. See [The daily offer](#the-daily-offer).
 
 ## Usage
 
@@ -128,8 +130,24 @@ $ radiocli update
 Downloading radiocli v0.1.1 for darwin/arm64.
 Checked it against the checksum published with the release.
 radiocli v0.1.1 installed at /usr/local/bin/radiocli
-A radiocli daemon that is already running is still the old version. Restart it to pick this up.
 ```
+
+At a terminal, the same install draws a progress bar that fills as the file
+arrives, then a line for each step:
+
+```
+$ radiocli update
+Updating radiocli from v0.6.0 to v0.7.0
+
+  Downloading  ██████████████████████████████  100%  7.6 of 7.6 MB
+  Checked      matches the published checksum
+  Installed    replaced the old version
+
+radiocli v0.7.0 installed at /usr/local/bin/radiocli
+```
+
+If a [daemon](daemon.md) is running, one more line says so. See
+[Daemons that are still running](#daemons-that-are-still-running).
 
 Running it again, with nothing left to do:
 
@@ -158,6 +176,11 @@ error: no release is tagged "v9.9.9": see https://github.com/albeebe/radiocli/re
 
 The result goes to stdout. Progress, advice and warnings go to stderr, so
 redirecting stderr leaves stdout holding only the result.
+
+The progress bar is drawn on stderr, and only when stderr is a terminal at least
+52 columns wide and the output format is `text`. Anywhere else, such as a pipe,
+a log file or a script capturing the output, the plain lines in the first
+install example are printed instead.
 
 Under `--output text` with `--check`, stdout holds one line, which is one of
 four:
@@ -204,7 +227,7 @@ The four values of `state` mean:
 | `unknown` | One of the two is not a version that can be compared, which is what a development build reports. |
 
 Under `--output json` after an install, stdout holds one object. Every field is
-always present except `published`:
+always present except the `published` field and the `port` of a daemon:
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
@@ -216,6 +239,106 @@ always present except `published`:
 | `digest` | string | SHA-256 of that file, in lowercase hexadecimal, as it was verified. |
 | `url` | string | Web address of the release page. |
 | `published` | string | When the release was published, in RFC 3339. Absent when GitHub reported none. |
+| `daemons` | array | Running daemons that are not the version just installed, and so need restarting. Empty when there are none. |
+| `daemons[].port` | string | Serial port that daemon holds, such as `/dev/cu.usbmodem00000000000011`. Absent when the daemon is v0.7.0 or earlier, which does not report it. |
+| `daemons[].version` | string | Version that daemon is still running, such as `v0.1.0`. |
+| `daemonsChecked` | boolean | `true` when the search for daemons finished. When `false`, `daemons` may be missing some. |
+
+## The daily offer
+
+Once a day, the first command a person types at a terminal looks for a newer
+release before it runs. When there is one, it offers to install it:
+
+```
+$ radiocli version
+radiocli v0.7.0 is available. You have v0.6.0.
+Install it now? [y/N] y
+
+Updating radiocli from v0.6.0 to v0.7.0
+
+  Downloading  ██████████████████████████████  100%  7.6 of 7.6 MB
+  Checked      matches the published checksum
+  Installed    replaced the old version
+
+radiocli v0.7.0 installed at /usr/local/bin/radiocli
+
+Continue with "radiocli version"? [Y/n]
+```
+
+Answering yes to the second question runs the command you typed, on the new
+version. Answering no stops there with exit status `0`. Pressing Return means no
+to the first question and yes to the second.
+
+Nothing is installed unless you say yes. Say no, or leave the question for 30
+seconds, and your command runs on the version you have. You are not asked again
+for a day. If the install fails, you are still offered your command, on the old
+version.
+
+Where the program is in a directory you cannot write to, such as
+`/usr/local/bin`, saying yes runs the update with `sudo`. The whole line is
+printed first, and `sudo` asks for your password itself. Only the install runs
+as `root`. The command you typed still runs as you.
+
+**Scripts and AI agents never see it.** The offer is made, and GitHub is
+contacted, only when all of these are true:
+
+- The command was typed at a shell. A command inside a script is left alone even
+  when the script was started from a terminal.
+- Standard input, output and error are all that terminal, with nothing piped or
+  redirected.
+- The output format is `text`, from both the flag and the config file.
+- None of `CI`, `AI_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`,
+  `GEMINI_CLI` or `RADIOCLI_NO_UPDATE_CHECK` is set in the environment, and
+  `TERM` is not `dumb`.
+- The command is not `update`, `config`, `daemon` or `completion`.
+- The program is a release, not a build from a source checkout.
+- The system is macOS or Linux. Windows gives no way to tell a typed command from
+  one in a batch file, so the offer is never made there. Run
+  `radiocli update --check` instead.
+
+An agent that drives a real terminal and sets none of those variables can still
+be asked, and its command goes ahead after the 30 seconds. Set
+`RADIOCLI_NO_UPDATE_CHECK=1` in its environment to rule that out.
+
+The look itself is one request to GitHub, which tells GitHub your address and the
+version you are running and nothing else. It is given two seconds. If you are
+offline, or anything else goes wrong, nothing is printed and your command runs.
+
+To turn it off for good:
+
+```
+radiocli config set update-check false
+```
+
+## Daemons that are still running
+
+A running program keeps the file it started from, so a [daemon](daemon.md) that
+was running before the update is still the old version afterwards. Once the
+install is done, `update` looks for daemons and prints a line to stderr for each
+one that is not the version just installed:
+
+```
+A radiocli daemon on /dev/cu.usbmodem00000000000011 is still running v0.8.0. Stop it and start it again to pick up v0.9.0.
+```
+
+A daemon from v0.7.0 or earlier does not report its port, so the line leaves it
+out. With no such daemon, nothing is printed.
+
+`update` never stops or restarts a daemon. Stopping one could cut off a
+recording or a command that is halfway through, and one started from a `sudo`
+command would belong to `root`.
+
+It looks for daemons started by your own account, and under `sudo` for those of
+the account that ran `sudo`. It does not find a daemon started by another
+account, or, under `sudo` on Linux, one started with `TMPDIR` set to a directory
+of its own.
+
+When the search cannot be finished the update has still succeeded, the exit
+status is still `0`, and this is printed instead:
+
+```
+Could not check for every running radiocli daemon. If you have one running, restart it to pick this up.
+```
 
 ## Errors
 
@@ -237,7 +360,3 @@ left exactly as it was.
 | `release v0.2.0 publishes no radiocli-linux-arm64.tar.gz` | The release exists but has no file for this platform. | Wait if the release is new and still uploading, then try again. |
 | `github is rate limiting this computer` | Too many requests have been made from this address in the last hour. | Wait until the time the message gives. GitHub allows sixty requests an hour per address, counted for every program on it, not this one alone. |
 | `the daemon cannot update the program it is running` | The command was run through a running `radiocli` daemon. | Stop the daemon, run the command again, and start it back up. See [daemon](daemon.md). |
-
-An update leaves any already-running daemon on the old version, because a
-running program keeps the file it started from. Restart it to pick up the new
-one.

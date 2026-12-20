@@ -350,6 +350,15 @@ var errNoAudio = errors.New("this daemon is not holding a sound input, so it has
 // protocol, which is a version mismatch and is fixed by rebuilding.
 var errUnreadable = errors.New("the daemon sent a message this build could not read")
 
+// greetingTimeout is how long a daemon has to introduce itself once connected.
+// The greeting is the first thing a daemon sends and waits on nothing, so one
+// that takes this long is not going to. It is a var so tests can shorten it.
+var greetingTimeout = 2 * time.Second
+
+// listSockets finds the sockets of every daemon this account may be running. It
+// is a var so tests can substitute a fake.
+var listSockets = portlock.Sockets
+
 // marshalJSON encodes a message. It is a var so tests can drive the failure the
 // real encoder will not produce for the types this package sends.
 var marshalJSON = json.Marshal
@@ -417,6 +426,17 @@ type Client struct {
 	// Version and Protocol describe the daemon, from its hello.
 	Version  string
 	Protocol int
+}
+
+// Daemon is a running daemon, as it described itself when asked.
+type Daemon struct {
+	// Port is the serial port it holds. It is empty for a daemon from v0.7.0 or
+	// earlier, which did not say.
+	Port string
+
+	// Version is the build it is running, which is the one that was installed
+	// when it started rather than the one installed now.
+	Version string
 }
 
 // Options are the choices a daemon is started with.
@@ -547,6 +567,12 @@ type Response struct {
 	Version  string `json:"version,omitempty"`
 	Protocol int    `json:"protocol,omitempty"`
 
+	// Port is the serial port this daemon holds, on TypeHello. A client that
+	// found the daemon by its port knows it already; one that went looking for
+	// whatever is running has no other way to learn it, because the socket is
+	// named after a digest.
+	Port string `json:"port,omitempty"`
+
 	// Audio names the sound input this daemon holds, on TypeHello, and is
 	// empty when it holds none.
 	//
@@ -592,6 +618,7 @@ type Server struct {
 	app     *appcontext.App // The App every command runs against, holding the scanner
 	sched   scheduler       // Hands out the scanner one holder at a time, in the order asked
 	run     runner          // Runs the commands that take a turn
+	port    string          // Serial port this daemon holds, for the greeting
 	clients clients         // Counts the connections, for deciding when nobody is left
 
 	// peek runs the commands that only read, alongside whatever has the

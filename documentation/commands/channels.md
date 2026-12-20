@@ -1,7 +1,7 @@
 # channels
 
-Lists the channels inside one department, with the frequency of each. Run it to
-see what a department actually receives.
+Lists the channels inside one department, with the frequency and tone of each.
+Run it to see what a department actually receives.
 
 ## Overview
 
@@ -14,6 +14,11 @@ it is a frequency. On a trunked system it is a **talkgroup**, because a trunked
 system shares a pool of frequencies across everybody on it and hands one out per
 transmission, so a frequency identifies nobody. See [`sites`](sites.md) for what
 that means and where the frequencies live.
+
+A conventional channel also has a **tone**: a code sent underneath the audio,
+which the channel can be set to wait for before it opens. `All` means it waits
+for nothing and opens on any signal, so on a shared frequency it opens for
+everybody using it. [`channels tone`](#channels-tone) changes it.
 
 This asks the scanner directly and usually takes one exchange, without stopping
 the scan. A department with more channels than one reply holds is the
@@ -30,6 +35,8 @@ one answers is decided by the system above it.
 radiocli channels <department> [flags]
 radiocli channels new <department> <frequency|TGID:id> <name> [flags]
 radiocli channels rename <department> <name> <new-name> [flags]
+radiocli channels priority <department> <channel> [on|off] [flags]
+radiocli channels tone <department> <channel> [tone] [flags]
 radiocli channels delete <department> <name> --yes [flags]
 ```
 
@@ -38,7 +45,7 @@ radiocli channels delete <department> <name> --yes [flags]
 | Parameter | Required | Default | Description |
 | --------- | -------- | ------- | ----------- |
 | `<department>` | Yes | none | The department to look inside, by index or by name. |
-| `--names` | No | `false` | List the names only, without reading the frequencies. |
+| `--names` | No | `false` | List the names only, without what each channel receives or its tone. |
 | `--allow-duplicate` | No | `false` | On `new` only: create the channel even though the scanner already has that frequency in reach. |
 
 ### `<department>`
@@ -50,7 +57,8 @@ about which system or favorites list holds it.
 
 ### `--names`
 
-Reports the names alone, without the column saying what each channel receives.
+Reports the names alone, without the `RECEIVES` and `TONE` columns, or their
+fields under `--output json`.
 This used to be the quick form, back when each frequency meant opening a channel
 and climbing back out. Both are normally one exchange, so this is usually a
 narrower table rather than a faster command. In a long department it is the
@@ -62,20 +70,20 @@ Listing a conventional department's channels:
 
 ```
 $ radiocli channels "FIRE RESCUE"
-NAME          RECEIVES
-DISPATCH      153.980000MHz
-FIREGROUND 2  154.415000MHz
-FIREGROUND 3  155.235000MHz
+NAME          RECEIVES       TONE
+DISPATCH      153.980000MHz  All
+FIREGROUND 2  154.415000MHz  All
+FIREGROUND 3  155.235000MHz  All
 ```
 
-A trunked department holds talkgroups instead:
+A trunked department holds talkgroups instead, which have no tone:
 
 ```
 $ radiocli channels "GREENDALE FIRE"
-NAME           RECEIVES
-FIRE DISPATCH  TGID:9051
-CHANNEL 2      TGID:9053
-CHANNEL 3      TGID:9055
+NAME           RECEIVES   TONE
+FIRE DISPATCH  TGID:9051  -
+CHANNEL 2      TGID:9053  -
+CHANNEL 3      TGID:9055  -
 ```
 
 Names only:
@@ -95,7 +103,8 @@ $ radiocli channels "POLICE DEPARTMENT" -o json
 [
   {
     "name": "DISPATCH",
-    "frequency": "155.550000MHz"
+    "frequency": "155.550000MHz",
+    "tone": "All"
   }
 ]
 ```
@@ -108,14 +117,15 @@ debug logs from `--verbose`.
 Under `--output text`, stdout holds a header row and one row per channel:
 
 ```
-NAME          FREQUENCY
-DISPATCH      153.980000
+NAME          RECEIVES       TONE
+DISPATCH      153.980000MHz  All
 ```
 
 | Column | Description |
 | ------ | ----------- |
 | `NAME` | The channel's name, exactly as the scanner holds it. |
 | `RECEIVES` | The frequency in megahertz, or the talkgroup written `TGID:9051`, as the scanner writes either. `-` when the channel has neither. |
+| `TONE` | The tone or code the channel is set to, as the scanner writes it. `All` when it opens on any signal. Followed by `(locked out)` when the channel stays closed for that tone instead of waiting for it. `-` for a talkgroup, and for a channel read off the menus, as described in [Long departments](#long-departments). |
 
 Under `--output json`, stdout holds an array of objects, in the order the
 scanner lists them:
@@ -125,6 +135,28 @@ scanner lists them:
 | `name` | string | The channel's name. |
 | `frequency` | string | The frequency as the scanner writes it. Absent on a trunked channel. |
 | `talkgroup` | string | The talkgroup as the scanner writes it. Absent on a conventional channel. |
+| `tone` | string | The tone or code the channel is set to, as the scanner writes it. `All` when it opens on any signal. Absent on a trunked channel, and when the channel was read off the menus. |
+| `toneLockedOut` | boolean | `true` when the channel stays closed for `tone` instead of waiting for it. Absent otherwise. |
+
+**The tone is the setting, not what is on the air.** The values are written as
+the scanner writes them, with any run of spaces reduced to one:
+
+| Value | Meaning |
+| ----- | ------- |
+| `All` | Opens on any signal. |
+| `CTCSS 100.0Hz` | Set to one CTCSS tone. |
+| `DCS 023` | Set to one DCS code. |
+| `NAC 293h` | Set to one P25 NAC, in hexadecimal. |
+| `Tone Search` | Analog only, searching for the CTCSS or DCS in use. |
+| `NAC Search` | Digital only, searching for the code in use. |
+
+A channel can also be set to a DMR color code, NXDN RAN or IDAS area. The scanner
+refuses those without a paid upgrade, so how they are written is unverified.
+
+**A locked out tone is the opposite of a required one.** The scanner's `Set
+Lockout` menu picks a tone the channel stays closed for. The scanner writes the
+tone the same way for both, so the table marks it, as `DCS 023 (locked out)`, and
+the JSON carries `toneLockedOut`.
 
 **The table puts them in one column and the JSON keeps them apart** on purpose.
 A person reading a department wants one answer to "what does this receive", and
@@ -266,8 +298,9 @@ in full in well under a second, without interrupting the scan.
 
 Should a page go missing on the way, the channels that were in it are read the
 slow way instead, off the scanner's own menus. That means opening each one to
-read its frequency, which takes seconds and stops the scan. `--names` skips that
-part. It has not been seen to happen, and the result is complete either way.
+read its frequency, which takes seconds and stops the scan. The tones are not read
+that way, so every channel in the department then shows `-`, meaning unknown
+rather than unset. `--names` skips that part. It has not been seen to happen, and the result is complete either way.
 
 ## When to use `scanning` instead
 
@@ -358,6 +391,176 @@ That channel is already called "CH 1".
 The channel is read back afterwards to confirm the new name is there.
 
 **This stops the scanner scanning**, and returns it when finished.
+
+## `channels priority`
+
+`priority` reports whether one channel is a priority channel:
+
+```
+$ radiocli channels priority "CASS FIRE" DISPATCH
+priority: off
+```
+
+Adding `on` or `off` changes it:
+
+```
+$ radiocli channels priority "CASS FIRE" DISPATCH on
+priority: on
+```
+
+| Parameter | Required | Default | Description |
+| --------- | -------- | ------- | ----------- |
+| `<department>` | Yes | none | The department holding the channel, by index or by name, from [`departments`](departments.md). |
+| `<channel>` | Yes | none | The channel, by name or by index. A name is matched without regard to case. |
+| `on` or `off` | No | none | The setting to give the channel, in any case. Left out, the setting is reported and nothing is changed. |
+
+**Priority scan has to be on for the mark to do anything.** The scanner can break
+off from what it is doing to check its priority channels, and whether it does is
+a separate setting: `Set Priority` in the scanner's own `Priority Scan` menu,
+which takes `Off`, `Priority DND` or `Priority Scan`. This command marks the
+channel and leaves that setting alone.
+
+It works on a talkgroup the same way as on a frequency. The setting is stored on
+the channel, and stays until it is changed again.
+
+The channel is read back after a change to confirm it. A channel that is already
+set as asked is not written to, which is not an error.
+
+Under `--output json`, both forms print one object:
+
+```
+$ radiocli channels priority "CASS FIRE" DISPATCH on -o json
+{
+  "name": "DISPATCH",
+  "index": "149",
+  "in": "CASS FIRE",
+  "priority": true
+}
+```
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `name` | string | The channel's name, as the scanner holds it. |
+| `index` | string | How the scanner names the channel in other requests. |
+| `in` | string | The name of the department that holds it. |
+| `priority` | boolean | Whether it is a priority channel, after any change. |
+
+`channels` does not list this setting, because the scanner leaves it out of its
+channel lists. It is read from the channel's own menu instead.
+
+**This stops the scanner scanning**, and returns it when finished. Reporting the
+setting does so as well as changing it. A scanner held on one channel is
+released.
+
+## `channels tone`
+
+`tone` reports the tone one channel is set to:
+
+```
+$ radiocli channels tone "CASS FIRE" DISPATCH
+tone: All
+```
+
+Adding a tone changes it:
+
+```
+$ radiocli channels tone "CASS FIRE" DISPATCH "CTCSS 100.0"
+tone: CTCSS 100.0Hz
+```
+
+| Parameter | Required | Default | Description |
+| --------- | -------- | ------- | ----------- |
+| `<department>` | Yes | none | The department holding the channel, by index or by name, from [`departments`](departments.md). |
+| `<channel>` | Yes | none | The channel, by name or by index. A name is matched without regard to case. |
+| `[tone]` | No | none | The tone to give the channel, from the table below, in any case. Left out, the tone is reported and nothing is changed. |
+| `--lock-out` | No | `false` | Keep the channel closed for this tone, rather than waiting for it. Only with a CTCSS or a DCS. |
+
+| `[tone]` | What the channel opens on |
+| -------- | ------------------------- |
+| `all` | Any signal. |
+| `"CTCSS 100.0"` | One CTCSS tone, in hertz. `Hz` on the end is optional, and so is a trailing `.0`. |
+| `"DCS 023"` | One DCS code. Leading zeros are optional. |
+| `"NAC 293"` | One P25 NAC, as up to three hexadecimal digits. An `h` on the end is optional. |
+| `"tone search"` | Analog only, searching for the CTCSS or DCS in use. |
+| `"NAC search"` | Digital only, searching for the code in use. |
+
+A tone of two words is one argument, so it needs quotes. These are the spellings
+`channels` prints, so a tone copied from the listing can be given back. The one
+exception is `(locked out)`, which is written as `--lock-out` instead.
+
+**The wrong tone silences the channel.** A channel waiting for a tone stays closed
+for every transmission without it, and nothing on the scanner says so. `all` is
+the setting that cannot miss anything.
+
+**A tone also sets the audio type**, because the scanner keeps the two as one
+setting. A CTCSS, a DCS and `tone search` make the channel analog only. A NAC and
+`NAC search` make it digital only. `all` takes either.
+
+**`--lock-out` is the opposite of a plain tone.** The channel stays closed for that
+tone:
+
+```
+$ radiocli channels tone "CASS FIRE" DISPATCH "DCS 023" --lock-out
+tone: DCS 023 (locked out)
+```
+
+Giving the same tone without the flag makes it a required one again.
+
+**Only a tone the scanner has is accepted.** It is refused before anything is
+changed, rather than rounded to the nearest. The CTCSS tones are:
+
+```
+67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4, 100.0,
+103.5, 107.2, 110.9, 114.8, 118.8, 123.0, 127.3, 131.8, 136.5, 141.3, 146.2,
+151.4, 156.7, 159.8, 162.2, 165.5, 167.9, 171.3, 173.8, 177.3, 179.9, 183.5,
+186.2, 189.9, 192.8, 196.6, 199.5, 203.5, 206.5, 210.7, 218.1, 225.7, 229.1,
+233.6, 241.8, 250.3, 254.1.
+```
+
+The DCS codes are:
+
+```
+006, 007, 015, 017, 021, 023, 025, 026, 031, 032, 036, 043, 047, 050, 051, 053,
+054, 065, 071, 072, 073, 074, 114, 115, 116, 122, 125, 131, 132, 134, 141, 143,
+145, 152, 155, 156, 162, 165, 172, 174, 205, 212, 214, 223, 225, 226, 243, 244,
+245, 246, 251, 252, 255, 261, 263, 265, 266, 271, 274, 306, 311, 315, 325, 331,
+332, 343, 346, 351, 356, 364, 365, 371, 411, 412, 413, 423, 431, 432, 445, 446,
+452, 454, 455, 462, 464, 465, 466, 503, 506, 516, 523, 526, 532, 546, 565, 606,
+612, 624, 627, 631, 632, 654, 662, 664, 703, 712, 723, 731, 732, 734, 743, 754.
+```
+
+**A DMR color code, NXDN RAN or IDAS area cannot be set here.** The scanner refuses
+them without a paid upgrade, so setting one is untested and this command does not
+offer it.
+
+**Only a frequency has a tone.** A talkgroup is refused.
+
+The channel is read back after a change to confirm it. A channel that is already
+set as asked is not written to, which is not an error.
+
+Under `--output json`, both forms print one object:
+
+```
+$ radiocli channels tone "CASS FIRE" DISPATCH "DCS 023" -o json
+{
+  "name": "DISPATCH",
+  "index": "149",
+  "in": "CASS FIRE",
+  "tone": "DCS 023",
+  "toneLockedOut": false
+}
+```
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `name` | string | The channel's name, as the scanner holds it. |
+| `index` | string | How the scanner names the channel in other requests. |
+| `in` | string | The name of the department that holds it. |
+| `tone` | string | The tone, after any change, spelled as `channels` spells it. |
+| `toneLockedOut` | boolean | Whether the channel stays closed for `tone`, rather than waiting for it. Always present here. |
+
+**Changing a tone stops the scanner scanning**, and returns it when finished. A
+scanner held on one channel is released. Reporting a tone interrupts nothing.
 
 ## `channels delete`
 
@@ -455,7 +658,24 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: "<value>" is not a frequency the scanner's screen would accept: write it in megahertz, as 155.475, or write a talkgroup as TGID:9051` | The frequency is a number, but carries a sign or an exponent, and the entry screen has keys for digits and a decimal point alone. | Write the same frequency in plain digits. Nothing was created. |
 | `error: looking for "Edit Name" on the channel's menu: <detail>` | The rename screen was not found. Nothing was changed. | The menu is not laid out as expected, which a firmware change could cause. Run [`screen`](screen.md) with the channel's menu open to see what it holds. |
 | `error: typing the new name: <detail>` | A character would not go in. Nothing was saved, and the old name stands. | Run [`scan`](scan.md) to leave the entry screen, then try again. |
+| `error: accepts between 2 and 3 arg(s), received 1` | `priority` or `tone` was given a department and no channel. | Name the channel as well. |
+| `error: invalid priority "<value>": want on or off` | The last argument to `priority` is neither. | Use `on` or `off`, or leave it out to see the setting. Nothing was changed. |
+| `error: no channel is called "<name>": the scanner has ...` | `priority` or `tone` found no channel by that name in the department. | Use one of the names in the message. Nothing was changed. |
+| `error: opening the channel's menu: <detail>` | The scanner would not open the menu `priority` and `tone` use. | Run [`scan`](scan.md) and try again. Nothing was changed. |
+| `error: looking for "Set Priority" on the channel's menu: <detail>` | That entry was not found. | The menu is not laid out as expected, which a firmware change could cause. Run [`screen`](screen.md) with the channel's menu open to see what it holds. |
+| `error: the scanner accepted the change but still reports the priority as "<value>"` | The change to a channel's priority did not take. | Try again, and run with `--verbose` to see the raw exchange if it keeps happening. |
+
+| `error: invalid tone "<value>": want all, "CTCSS 100.0", "DCS 023", "NAC 293", "tone search" or "NAC search"` | The last argument to `tone` is not a tone. A bare number is refused, because it does not say which kind it is. | Write the kind in front of the value. Nothing was changed. |
+| `error: invalid CTCSS tone "<value>": want hertz, such as "CTCSS 100.0"` | What follows `CTCSS` is not a number. | Use one of the tones listed under [`channels tone`](#channels-tone). Nothing was changed. |
+| `error: the scanner has no CTCSS tone "<value>": want one of ...` | The scanner does not have that tone. | Use one of the tones in the message. Nothing was changed. |
+| `error: the scanner has no DCS code "<value>": want one of ...` | The scanner does not have that code. | Use one of the codes in the message. Nothing was changed. |
+| `error: invalid NAC "<value>": want up to three hexadecimal digits, such as "NAC 293"` | What follows `NAC` is not a code. | Use `0` to `FFF`. Nothing was changed. |
+| `error: "<tone>" cannot be locked out: want a CTCSS or a DCS` | `--lock-out` was given with a tone the scanner has no lockout for. | Leave the flag off, or lock out a CTCSS or a DCS. Nothing was changed. |
+| `error: --lock-out needs a tone to lock out, such as "CTCSS 100.0"` | `--lock-out` was given without a tone. | Add the tone. Nothing was changed. |
+| `error: "<name>" is a talkgroup, and only a frequency has a tone` | `tone` was given a channel on a trunked system. | Use it on a conventional channel. Nothing was changed. |
+| `The channel may have been left searching for a tone: run "radiocli channels tone" to see what it is set to` | Printed after another error. A change stopped partway, and the scanner saves `Tone Search` or `NAC Search` before the tone itself is chosen. | Run the same command again, or set the channel to `all`. |
+| `error: the scanner accepted the change but still reports the tone as "<value>"` | The change to a channel's tone did not take. | Try again, and run with `--verbose` to see the raw exchange if it keeps happening. |
 
 When something fails partway, the scanner is returned to scanning before the
 error is reported, so a failed listing does not leave it parked in a menu.
-Nothing is ever written: every screen this opens is read and left.
+Listing channels writes nothing: every screen it opens is read and left.

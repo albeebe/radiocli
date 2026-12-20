@@ -74,6 +74,48 @@ func TestLocation(t *testing.T) {
 	})
 }
 
+// TestLocationCurrent checks that asking the GPS never passes off the position
+// in use as its own, and leaves the scanner as it was.
+//
+// Whether there is an answer depends on the sky, so both are accepted. A second
+// is enough for a GPS that already has its position, and a GPS that was off does
+// not get one in that time.
+func TestLocationCurrent(t *testing.T) {
+	needWrites(t)
+
+	before := readGPS(t)
+	res := run(t, "-o", "json", "location", "current", "--timeout", "1s")
+
+	switch {
+	case res.code == 0:
+		for _, field := range []string{"latitude", "longitude", "satellites"} {
+			if !strings.Contains(res.stdout, field) {
+				t.Errorf("the answer has no %s:\n%s", field, res.stdout)
+			}
+		}
+	case !strings.Contains(res.stderr, "the GPS did not find its position"):
+		t.Errorf("the refusal was %q, wanted it to say there is no fix", firstLine(res.stderr))
+	case res.stdout != "":
+		t.Errorf("a position was printed with no fix:\n%s", res.stdout)
+	}
+
+	after := readGPS(t)
+	if after.GPS != before.GPS {
+		t.Errorf("the GPS was on=%v and is now on=%v", before.GPS, after.GPS)
+	}
+	if !before.GPS && (math.Abs(after.Latitude-before.Latitude) > 0.00001 ||
+		math.Abs(after.Longitude-before.Longitude) > 0.00001 || after.Range != before.Range) {
+		t.Errorf("the scanner was at %+v and is now at %+v", before, after)
+	}
+	if inMenu(t) {
+		t.Error("the scanner was left in a menu")
+	}
+
+	t.Run("a wait of no time", func(t *testing.T) {
+		mustFail(t, "want longer than zero", "location", "current", "--timeout", "0s")
+	})
+}
+
 // TestLocationSet points the scanner at a zip code and checks it went there.
 func TestLocationSet(t *testing.T) {
 	needWrites(t)
@@ -241,6 +283,10 @@ func TestLocationGPS(t *testing.T) {
 		t.Errorf("the output does not say the position now comes from the GPS:\n%s", res.stdout)
 	}
 
+	if !strings.Contains(res.stdout, "fix:") {
+		t.Errorf("the output does not say whether the GPS has a fix:\n%s", res.stdout)
+	}
+
 	// Under a minute is the point of the command. Waiting for a fix is what
 	// --wait is for.
 	if res.took > time.Minute {
@@ -295,6 +341,7 @@ func TestLocationGPS(t *testing.T) {
 		mustFail(t, "choose one", "location", "gps", "--off", "--status")
 		mustFail(t, "no fix to wait for", "location", "gps", "--status", "--wait")
 		mustFail(t, "not something switching the GPS off does", "location", "gps", "--off", "--wait")
+		mustFail(t, "pass --wait as well", "location", "gps", "--timeout", "5s")
 	})
 }
 

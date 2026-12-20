@@ -43,6 +43,7 @@ import (
 	"github.com/albeebe/radiocli/internal/appcontext"
 	"github.com/albeebe/radiocli/internal/catalog"
 	"github.com/albeebe/radiocli/internal/device"
+	"github.com/albeebe/radiocli/internal/hpdb"
 	"github.com/albeebe/radiocli/internal/menus"
 	"github.com/albeebe/radiocli/internal/render"
 	"github.com/albeebe/radiocli/internal/textinput"
@@ -72,6 +73,8 @@ func New(app *appcontext.App) *cobra.Command {
 			"It stops the scanner scanning while it runs and returns it afterwards. The\n" +
 			"discovery session it creates on the scanner is deleted at the end, unless\n" +
 			"--keep is given. Your favorites lists are only read.\n\n" +
+			"If a radio database has been imported with \"radiocli database import\", each\n" +
+			"frequency is also shown with its likeliest user from there.\n\n" +
 			"A sweep left with --keep can be carried on later with --resume and the name\n" +
 			"it was given. It keeps the range and settings it was started with, so no\n" +
 			"range is given with it. \"discover list\" shows what is there and \"discover\n" +
@@ -374,6 +377,39 @@ func fullNames(ctx context.Context, client *device.Scanner) ([]string, error) {
 		names = append(names, e.Full)
 	}
 	return names, nil
+}
+
+// identify adds the likeliest user of each frequency.
+//
+// An unlikely one is left out. It is usually somebody else entirely, and a wrong
+// name is worse than none.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - look: the database, and where the scanner is
+//   - all: the frequencies found, which are added to
+//
+// Returns:
+//   - error if the database cannot be read
+func identify(ctx context.Context, look *lookup, all []found) error {
+	at := make([]device.Frequency, len(all))
+	for i, f := range all {
+		// Written by this tool, so it always reads back.
+		at[i], _ = device.ParseFrequency(f.Frequency)
+	}
+	entries, err := look.database.Find(ctx, at...)
+	if err != nil {
+		return err
+	}
+	for i := range all {
+		// A tone that cannot be read is treated as one that was not heard.
+		tone, _ := hpdb.ParseTone(all[i].Tone)
+		matches := look.database.Rank(entries[at[i]], tone, &look.from)
+		if len(matches) > 0 && matches[0].Match != hpdb.Unlikely {
+			all[i].Database = &matches[0]
+		}
+	}
+	return nil
 }
 
 // knownChannels reads the frequency of every channel the scanner is set up to
@@ -841,6 +877,48 @@ func removeSession(ctx context.Context, client *device.Scanner, session string) 
 	return nil
 }
 
+// prepareLookup gets ready to put names to frequencies.
+//
+// It never stops a sweep. Having no database is the ordinary case and is not
+// mentioned. Anything else that is missing is, because somebody who imported one
+// expects names.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - app: the application context the settings are taken from and notes are
+//     written through
+//   - client: the scanner, which says where it is
+//
+// Returns:
+//   - what a lookup needs, nil when there can be none
+func prepareLookup(ctx context.Context, app *appcontext.App, client *device.Scanner) *lookup {
+	dir, err := hpdb.Dir(app.Config)
+	if err != nil {
+		// With nowhere to keep a copy there is no copy.
+		return nil
+	}
+	database, err := hpdb.Open(dir)
+	if errors.Is(err, hpdb.ErrNone) {
+		return nil
+	}
+	if err != nil {
+		app.Notef("Frequencies will not be looked up: %v\n", err)
+		return nil
+	}
+
+	at, err := client.Location(ctx)
+	if err != nil {
+		app.Notef("Frequencies will not be looked up, because the scanner did not say where it is: %v\n", err)
+		return nil
+	}
+	if at.Latitude == 0 && at.Longitude == 0 {
+		app.Notef("Frequencies will not be looked up, because the scanner has no position set. " +
+			"Set one with \"radiocli location set\".\n")
+		return nil
+	}
+	return &lookup{database: database, from: hpdb.Position{Latitude: at.Latitude, Longitude: at.Longitude}}
+}
+
 // renderReport writes what the sweep found.
 //
 // Parameters:
@@ -875,14 +953,22 @@ func renderReport(app *appcontext.App, r report) error {
 	}
 
 	w := tabwriter.NewWriter(app.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "FREQUENCY\tHITS\tHEARD\tTONE\tSIGNAL\tKNOWN AS")
+	heading := "FREQUENCY\tHITS\tHEARD\tTONE\tSIGNAL\tKNOWN AS"
+	if r.Looked {
+		heading += "\tDATABASE MATCH"
+	}
+	fmt.Fprintln(w, heading)
 	for _, f := range r.Found {
 		signal := ""
 		if f.Signal != nil {
 			signal = fmt.Sprintf("%d dBm", *f.Signal)
 		}
-		fmt.Fprintf(w, "%s\t%d\t%.1fs\t%s\t%s\t%s\n", f.Frequency, f.Hits, f.HeardSeconds,
+		fmt.Fprintf(w, "%s\t%d\t%.1fs\t%s\t%s\t%s", f.Frequency, f.Hits, f.HeardSeconds,
 			render.Dash(f.Tone), render.Dash(signal), render.Dash(strings.Join(f.Known, ", ")))
+		if r.Looked {
+			fmt.Fprintf(w, "\t%s", render.Dash(shown(f.Database)))
+		}
+		fmt.Fprintln(w)
 	}
 	return w.Flush()
 }
@@ -1018,6 +1104,9 @@ func run(ctx context.Context, app *appcontext.App, o options) error {
 		return err
 	}
 
+	// Asked now, because the scanner will not say where it is from its menus.
+	look := prepareLookup(ctx, app, client)
+
 	// name is what the results are found by, and made is the session this run
 	// has to clean up after, which is empty when it created none.
 	var name, made string
@@ -1080,6 +1169,14 @@ func run(ctx context.Context, app *appcontext.App, o options) error {
 		r.LeftOut = &out
 	}
 
+	if look != nil {
+		if err := identify(after, look, r.Found); err != nil {
+			app.Notef("The frequencies were not looked up: %v\n", err)
+		} else {
+			r.Looked = true
+		}
+	}
+
 	// The answer is in hand by now, so nothing that goes wrong in tidying up is
 	// allowed to lose it.
 	if made != "" && !o.keep {
@@ -1112,6 +1209,25 @@ func runsOf(names []string, name string) []string {
 		}
 	}
 	return runs
+}
+
+// shown writes a match from the database on one line, in the order that known
+// channels are written.
+//
+// Parameters:
+//   - m: the match, nil for none
+//
+// Returns:
+//   - the match and how good it is, or "" for none
+func shown(m *hpdb.Match) string {
+	if m == nil {
+		return ""
+	}
+	path := []string{m.System, m.Department, m.Name}
+	if m.Kind == hpdb.KindSite {
+		path = []string{m.System, m.Name}
+	}
+	return fmt.Sprintf("%s (%s)", strings.Join(path, " / "), m.Match)
 }
 
 // start runs a session, and waits for the scanner to be running it.

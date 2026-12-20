@@ -3,10 +3,20 @@
 // Created: 8/2/2026
 
 // Package clock implements the "clock" command, which reports the scanner's
-// own date and time, and its "set" and "sync" subcommands, which change it.
+// own date and time, its "set" and "sync" subcommands, which change it, and its
+// "zone" subcommand, which reports and changes the time zone behind it.
 //
 // The bare command reads. Changing the scanner is a separate verb, so no
 // reading of the clock can turn into a write by mistake.
+//
+// The time zone is why a correct clock does not always stay correct. A scanner
+// with its GPS on works its time out from the satellites, adding its time zone
+// setting and an hour when its daylight saving flag is on. The time written over
+// the protocol lasts only until that next happens, so when the two settings do
+// not come to the right offset, a scanner that has just been synced goes wrong
+// again. "sync" therefore sets all three. The protocol carries the flag but not
+// the time zone, which only the menus hold, so the bare command checks the flag
+// and leaves the time zone to "zone" rather than stopping the scan to look.
 package clock
 
 import (
@@ -21,8 +31,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// New returns the clock command, with its set and sync subcommands attached,
-// bound to app.
+// New returns the clock command, with its set, sync and zone subcommands
+// attached, bound to app.
 //
 // Parameters:
 //   - app: application context the command reads its settings, output streams
@@ -30,7 +40,7 @@ import (
 //
 // Returns:
 //   - *cobra.Command that reports the scanner's clock when it runs, carrying
-//     the set and sync subcommands that change it
+//     the set and sync subcommands that change it and the zone subcommand
 func New(app *appcontext.App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "clock",
@@ -40,14 +50,15 @@ func New(app *appcontext.App) *cobra.Command {
 			"own clock, which can drift from the computer's or stop entirely if the scanner\n" +
 			"is left without power.\n\n" +
 			"Run \"radiocli clock sync\" to set it from this computer, or\n" +
-			"\"radiocli clock set\" to give it a date and time of your own.",
+			"\"radiocli clock set\" to give it a date and time of your own. Run\n" +
+			"\"radiocli clock zone\" to see the time zone it is set to.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runGet(cmd.Context(), app)
 		},
 	}
 
-	cmd.AddCommand(newSet(app), newSync(app))
+	cmd.AddCommand(newSet(app), newSync(app), newZone(app))
 	return cmd
 }
 
@@ -91,6 +102,8 @@ func newSet(app *appcontext.App) *cobra.Command {
 			"alone such as \"14:30\". It is read in this computer's time zone.\n\n" +
 			"A date alone changes only the date, and a time alone changes only the time of\n" +
 			"day. Whichever half is left out keeps the value the scanner already holds.\n\n" +
+			"The scanner's time zone is left alone, so with its GPS on the scanner replaces\n" +
+			"this with the time it works out itself.\n\n" +
 			"To set the scanner from this computer's own clock, use \"radiocli clock sync\".",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -105,7 +118,7 @@ func newSet(app *appcontext.App) *cobra.Command {
 		},
 	}
 
-	addDSTFlag(cmd, &dst)
+	addDSTFlag(cmd, &dst, "leave it as the scanner has it")
 	return cmd
 }
 
@@ -116,27 +129,29 @@ func newSet(app *appcontext.App) *cobra.Command {
 //     streams and scanner connection from
 //
 // Returns:
-//   - *cobra.Command that writes this computer's current date and time to the
-//     scanner
+//   - *cobra.Command that sets the scanner's time zone, daylight saving, date
+//     and time from this computer
 func newSync(app *appcontext.App) *cobra.Command {
 	var dst bool
 
 	cmd := &cobra.Command{
 		Use:   "sync",
 		Short: "Set the scanner's clock from this computer",
-		Long: "Sync copies this computer's current date and time onto the scanner, which is\n" +
-			"the usual way to correct a clock that has drifted or has been lost after the\n" +
+		Long: "Sync copies this computer's date and time onto the scanner, along with its\n" +
+			"time zone and whether daylight saving is in force. It is the usual way to\n" +
+			"correct a clock that has drifted, is out by an hour, or was lost after the\n" +
 			"scanner sat without power.\n\n" +
-			"The time is sent as this computer reads it locally, since the scanner holds a\n" +
-			"wall clock rather than a moment in time and has no notion of a time zone.",
+			"All of them are set because a scanner with its GPS on works out its own time\n" +
+			"from the other two, and goes wrong again if they are wrong.\n\n" +
+			"The time zone is only in the scanner's menus, so this stops the scan for a\n" +
+			"moment and releases anything the scanner was holding.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			now := value{t: time.Now(), hasDate: true, hasTime: true}
-			return apply(cmd.Context(), app, now, override(cmd, dst))
+			return runSync(cmd.Context(), app, override(cmd, dst))
 		},
 	}
 
-	addDSTFlag(cmd, &dst)
+	addDSTFlag(cmd, &dst, "match this computer")
 	return cmd
 }
 
@@ -146,9 +161,10 @@ func newSync(app *appcontext.App) *cobra.Command {
 // Parameters:
 //   - cmd: the subcommand to register the flag on
 //   - dst: where the flag's value is stored
-func addDSTFlag(cmd *cobra.Command, dst *bool) {
+//   - otherwise: what the subcommand does when the flag is not typed
+func addDSTFlag(cmd *cobra.Command, dst *bool, otherwise string) {
 	cmd.Flags().BoolVar(dst, "dst", false,
-		"change the scanner's daylight saving flag (default: leave it as the scanner has it)")
+		"turn the scanner's daylight saving on, or off with --dst=false (default: "+otherwise+")")
 }
 
 // apply writes the clock, then reports what the scanner holds afterwards.
@@ -197,25 +213,14 @@ func apply(ctx context.Context, app *appcontext.App, v value, dst *bool) error {
 		t = v.fill(base.Time)
 	}
 
-	if err := client.SetClock(ctx, t, daylightSaving(base, dst)); err != nil {
-		return fmt.Errorf("setting the clock: %w", err)
-	}
-
-	// Read back rather than echo what was sent. The scanner is the authority
-	// on the time it is keeping, and a value it quietly declined would
-	// otherwise be reported as a success.
-	c, err := client.Clock(ctx)
+	c, err := write(ctx, app, client, t, daylightSaving(base, dst), "")
 	if err != nil {
-		return fmt.Errorf("reading the clock back: %w", err)
-	}
-
-	if err := renderClock(app, c.Time, newReport(c.Time, c.DaylightSaving, c.Valid)); err != nil {
 		return err
 	}
 
-	if gap(c.Time, t) > tolerance {
-		app.Notef("\nThe scanner is at %s, not the %s it was asked for.\n",
-			c.Time.Format("2006-01-02 15:04:05"), t.Format("2006-01-02 15:04:05"))
+	// Somebody who typed --dst has already decided.
+	if dst == nil {
+		noteDaylight(app, c)
 	}
 	return nil
 }
@@ -232,14 +237,11 @@ func (v value) complete() bool {
 // daylightSaving decides what to tell the scanner.
 //
 // The flag the scanner already holds is kept unless the user asked to change
-// it. Setting the time is not a reason to change a configuration flag, and on a
-// scanner with a GPS this one is not cosmetic: the clock is re-derived from the
-// satellites with the flag added to the scanner's configured offset, so setting
-// it on a scanner already configured for summer time leaves it an hour fast
-// within the hour.
-//
-// Deriving it from the computer's own daylight saving is what this used to do,
-// and it is why a synced scanner drifted an hour ahead every time.
+// it. The flag is added to the scanner's time zone, so it can only be judged
+// right or wrong alongside that, and "clock set" does not read the time zone.
+// Taking the flag from this computer on its own is what this used to do, and it
+// put a scanner whose time zone already included the hour an hour fast. "clock
+// sync" sets the two together instead.
 //
 // Parameters:
 //   - current: the clock as the scanner reported it, which carries the flag it
@@ -348,19 +350,35 @@ func missing(v value) string {
 	return "date"
 }
 
-// nearHour reports whether a gap is close enough to exactly an hour to be the
-// daylight saving flag rather than a clock running fast. A scanner that has
-// genuinely drifted lands on an arbitrary figure; this one lands within a
-// minute or two of the hour.
+// noteDaylight says when the scanner's daylight saving flag is not what this
+// computer would apply, which is worth knowing while the time is still right: a
+// scanner with its GPS on goes an hour out the next time it works its time out.
+//
+// It goes to stderr whatever the output format, because a script that sets the
+// time is the reader most likely to miss it.
 //
 // Parameters:
-//   - d: the drift between the two clocks, as a magnitude
-//
-// Returns:
-//   - true if the drift is within three minutes of exactly an hour, false
-//     otherwise
-func nearHour(d time.Duration) bool {
-	return gap(time.Time{}.Add(d), time.Time{}.Add(time.Hour)) <= 3*time.Minute
+//   - app: application context holding the streams to write to
+//   - c: the clock as the scanner reported it
+func noteDaylight(app *appcontext.App, c device.Clock) {
+	// A stopped clock has no date to judge the flag against.
+	if !c.Valid {
+		return
+	}
+
+	_, here := localZone(c.Time)
+	if c.DaylightSaving == here {
+		return
+	}
+
+	state, want := "off", "on"
+	if c.DaylightSaving {
+		state, want = want, state
+	}
+	app.Notef("\nThe scanner has daylight saving %s, and for that date this computer has it %s.\n"+
+		"With its GPS on, the scanner's clock will be an hour out unless its time zone\n"+
+		"makes up for it. Run \"radiocli clock sync\" to set both from this computer, or\n"+
+		"\"radiocli clock zone\" to see the time zone.\n", state, want)
 }
 
 // override reports what the user asked for with --dst, or nil when the flag
@@ -439,6 +457,9 @@ func renderClock(app *appcontext.App, scanner time.Time, r report) error {
 	app.Printf("date:     %s\n", r.Date)
 	app.Printf("time:     %s\n", r.Time)
 	app.Printf("daylight: %s\n", render.YesNo(r.DaylightSaving))
+	if r.Zone != "" {
+		app.Printf("zone:     UTC%s\n", r.Zone)
+	}
 	app.Printf("clock:    %s\n", health(r.Valid))
 
 	// A stopped clock makes the time above meaningless, and nothing in the
@@ -453,20 +474,8 @@ func renderClock(app *appcontext.App, scanner time.Time, r report) error {
 	// Drift is the reason to run this command, and it is easy to miss when the
 	// two clocks are only minutes apart.
 	if d := gap(scanner, time.Now()); d >= time.Minute {
-		app.Notef("\nThe scanner is %s from this computer's clock.\n", describe(d))
-
-		// A gap of almost exactly an hour on a scanner applying daylight
-		// saving is not drift, and syncing will not fix it: the scanner adds
-		// the hour to the offset it is already configured with. Saying "run
-		// sync" here sends the reader round in a circle.
-		if r.DaylightSaving && nearHour(d) {
-			app.Notef("That is almost exactly an hour, and the scanner is applying daylight\n" +
-				"saving. On this model that combination puts the clock an hour out however\n" +
-				"often it is synced, because the hour is added to the offset the scanner is\n" +
-				"already configured with. Try \"radiocli clock sync --dst=false\".\n")
-		} else {
-			app.Notef("Run \"radiocli clock sync\" to correct it.\n")
-		}
+		app.Notef("\nThe scanner is %s from this computer's clock. Run \"radiocli clock sync\"\n"+
+			"to correct it.\n", describe(d))
 	}
 	return nil
 }
@@ -492,5 +501,98 @@ func runGet(ctx context.Context, app *appcontext.App) error {
 		return fmt.Errorf("reading the clock: %w", err)
 	}
 
-	return renderClock(app, c.Time, newReport(c.Time, c.DaylightSaving, c.Valid))
+	if err := renderClock(app, c.Time, newReport(c.Time, c.DaylightSaving, c.Valid)); err != nil {
+		return err
+	}
+	noteDaylight(app, c)
+	return nil
+}
+
+// runSync sets the scanner's time zone, daylight saving, date and time from
+// this computer, then reports what the scanner holds.
+//
+// The time goes last. Walking the menus can take seconds at a slow pace, and the
+// time sent has to be the time it is when it is sent.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts while talking to the scanner
+//   - app: application context holding the scanner connection, the output
+//     format and the streams to write to
+//   - dst: what to set daylight saving to, or nil to match this computer
+//
+// Returns:
+//   - error if the scanner cannot be reached, its time zone cannot be read or
+//     changed, or the clock cannot be set or read back
+func runSync(ctx context.Context, app *appcontext.App, dst *bool) error {
+	client, err := app.Device(ctx)
+	if err != nil {
+		return err
+	}
+
+	zone, daylight := localZone(now())
+
+	// With the flag chosen by hand, the time zone takes up whatever is left, so
+	// the two still come to this computer's offset.
+	if dst != nil {
+		total := effective(zone, daylight)
+		daylight = *dst
+		zone = total - effective(0, daylight)
+	}
+
+	// A few places sit a quarter hour off the scanner's list. The time can
+	// still be set there, and it holds for as long as the GPS is off.
+	if !settable(zone) {
+		app.Notef("The scanner has no time zone setting for %s, so its own is left alone.\n"+
+			"With its GPS on, the scanner will not keep this computer's time.\n\n", utc(zone))
+		if zone, err = readZone(ctx, client); err != nil {
+			return err
+		}
+	} else if _, err := matchZone(ctx, client, zone); err != nil {
+		return err
+	}
+
+	_, err = write(ctx, app, client, now(), daylight, formatOffset(zone))
+	return err
+}
+
+// write sends the scanner a time, then reports what it holds afterwards.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts while talking to the scanner
+//   - app: application context holding the output format and the streams to
+//     write to
+//   - client: the scanner to set
+//   - t: the date and time to send, as wall clock digits in its own location
+//   - dst: whether the scanner should apply daylight saving
+//   - zone: the scanner's time zone to report alongside, or empty when it was
+//     not read
+//
+// Returns:
+//   - device.Clock holding what the scanner reported afterwards
+//   - error if the clock cannot be set or read back, or the JSON cannot be
+//     written
+func write(ctx context.Context, app *appcontext.App, client *device.Scanner, t time.Time, dst bool, zone string) (device.Clock, error) {
+	if err := client.SetClock(ctx, t, dst); err != nil {
+		return device.Clock{}, fmt.Errorf("setting the clock: %w", err)
+	}
+
+	// Read back rather than echo what was sent. The scanner is the authority
+	// on the time it is keeping, and a value it quietly declined would
+	// otherwise be reported as a success.
+	c, err := client.Clock(ctx)
+	if err != nil {
+		return device.Clock{}, fmt.Errorf("reading the clock back: %w", err)
+	}
+
+	r := newReport(c.Time, c.DaylightSaving, c.Valid)
+	r.Zone = zone
+	if err := renderClock(app, c.Time, r); err != nil {
+		return device.Clock{}, err
+	}
+
+	if gap(c.Time, t) > tolerance {
+		app.Notef("\nThe scanner is at %s, not the %s it was asked for.\n",
+			c.Time.Format("2006-01-02 15:04:05"), t.Format("2006-01-02 15:04:05"))
+	}
+	return c, nil
 }

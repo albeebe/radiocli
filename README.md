@@ -63,6 +63,8 @@ radiocli update --check     # is there a newer one?
 radiocli update             # install it
 ```
 
+You do not have to remember to check. Once a day, when you type a command on a Mac or Linux, it asks GitHub whether there is a newer release and offers to install it. Scripts and AI agents are never asked. `radiocli config set update-check false` turns it off.
+
 It downloads the release built for your computer, checks it against the checksum published with it, and replaces itself. If you put it in `/usr/local/bin` you will need `sudo radiocli update`, and it will tell you so rather than asking for your password on its own. On a Mac there is no `xattr` step this way: the quarantine flag is something your browser attaches to a download, so a file the tool fetches for itself never gets one.
 
 ## Plugging in the scanner
@@ -91,7 +93,7 @@ radiocli tune 162.550       # park it on one frequency
 radiocli scan               # back to scanning
 ```
 
-The commands that have no use for `--device` are `devices` and `audio`, which look at this computer rather than at a scanner, `version`, `config` and `update`, which are about the tool itself, `backup`, which reads the memory card instead of the serial port, and `colors palette`, which prints a built-in table.
+The commands that have no use for `--device` are `devices` and `audio`, which look at this computer rather than at a scanner, `version`, `config` and `update`, which are about the tool itself, `backup` and `database`, which read the memory card instead of the serial port, and `colors palette`, which prints a built-in table.
 
 ## What it can do
 
@@ -99,13 +101,13 @@ The full command reference is in [documentation/commands/](documentation/command
 
 - **See what it is doing right now**: `status`, `receiving`, `scanning`, `screen`, `battery`, `backlight`, `display`, `colors`, `version`.
 - **Browse the memory**, which is organized as favorites lists, then systems, then departments, then channels: `favorites`, `systems`, `departments`, `sites`, `channels`, `banks`.
-- **Find what is out there**: `hunt` searches everything the scanner can receive and lists the frequencies likely to be voice. `discover` sweeps a range of frequencies, lists the ones in use, and marks those you already have.
+- **Find what is out there**: `hunt` searches everything the scanner can receive and lists the frequencies likely to be voice. `discover` sweeps a range of frequencies, lists the ones in use, and marks those you already have. `identify` lists who is likely to be using a frequency, from a copy of the scanner's database that `database import` makes.
 - **Choose what it plays**: `quick-keys` shows, assigns and switches the numbers that turn lists, systems, departments and sites on and off, and keeps named setups to switch between.
 - **Control and tune it**: `scan`, `hold`, `avoid`, `tune`, `weather`, `location`, `volume`, `squelch`, `beep`, `headphone`, `clock`, `power`.
-- **Edit the memory** at every level, with `new`, `rename`, and `delete` subcommands on `favorites`, `systems`, `departments`, `sites`, and `channels`. Deletes take everything underneath with them and require `--yes`.
+- **Edit the memory** at every level, with `new`, `rename`, and `delete` subcommands on `favorites`, `systems`, `departments`, `sites`, and `channels`. Deletes take everything underneath with them and require `--yes`. `channels priority` marks a channel for the scanner's priority scan, and `channels tone` sets the tone it waits for.
 - **Drive it by hand**: `menu` reads and moves around the on-screen menus, and `key` presses front-panel keys directly. `key` is the blunt instrument: it presses what you ask and checks nothing, so prefer a command that names what it does.
 - **Hear it and keep it**: `audio` lists the sound inputs and speakers on this computer, `audio listen` plays the scanner through them, `audio output` sends its audio to another program, and `audio record` writes a file per transmission with a description beside it. A daemon holding the sound input lets all three run at once.
-- **Manage the tool itself**: `config`, `daemon`, `backup`, and `update`, which replaces the tool with the newest release.
+- **Manage the tool itself**: `config`, `daemon`, `backup`, `database`, and `update`, which replaces the tool with the newest release.
 
 ## Output for scripts and AI agents
 

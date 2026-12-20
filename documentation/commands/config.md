@@ -15,8 +15,8 @@ A setting can always be overridden for a single run by passing the matching
 global flag, and doing so changes only that run: the flag is not written to the
 file. What this command reports is what the file holds, not what the current run
 resolved, so `radiocli -o json config` renders its answer as JSON while still
-reporting that the saved `output` is `text`. The three settings are `output`,
-`pace` and `verbose`. The file also holds the macros a front end offers as
+reporting that the saved `output` is `text`. The four settings are `output`,
+`pace`, `update-check` and `verbose`. The file also holds the macros a front end offers as
 buttons, which are a list rather than a single value and have a subcommand of
 their own, [`config macro`](config_macro.md).
 
@@ -46,12 +46,13 @@ take positional arguments and no flags of their own.
 
 ### `<name>`
 
-One of exactly three settings. Any other name is refused and nothing is written.
+One of exactly four settings. Any other name is refused and nothing is written.
 
 | Name | Values | Default | What it does |
 | ---- | ------ | ------- | ------------ |
 | `output` | `text` or `json` | `text` | How results are rendered. |
 | `pace` | `slow`, `medium`, `fast` or `turbo` | `turbo` | How quickly keys are sent to the scanner. |
+| `update-check` | `true` or `false` | `true` | Whether a newer release is looked for once a day and offered before a command. Only ever happens for a person typing at a terminal; see [update](update.md#the-daily-offer). |
 | `verbose` | `true` or `false` | `false` | Whether the exchange with the scanner is logged to stderr. |
 
 Five names are refused with a reason rather than treated as unknown. `device`
@@ -78,10 +79,11 @@ Reading every setting on a machine where nothing has been set:
 
 ```
 $ radiocli config
-NAME     VALUE  DEFAULT
-output   text   text
-pace     turbo  turbo
-verbose  false  false
+NAME          VALUE  DEFAULT
+output        text   text
+pace          turbo  turbo
+update-check  true   true
+verbose       false  false
 ```
 
 Reading one setting, with nothing around it, so it can be used directly:
@@ -102,10 +104,11 @@ Seeing what has been changed from its default:
 
 ```
 $ radiocli config
-NAME     VALUE   DEFAULT
-output   text    text
-pace     medium  turbo
-verbose  false   false
+NAME          VALUE   DEFAULT
+output        text    text
+pace          medium  turbo
+update-check  true    true
+verbose       false   false
 ```
 
 Putting one back:
@@ -113,6 +116,13 @@ Putting one back:
 ```
 $ radiocli config unset pace
 pace: turbo
+```
+
+Turning off the daily look for a newer release:
+
+```
+$ radiocli config set update-check false
+update-check: false
 ```
 
 Finding the file:
@@ -163,8 +173,8 @@ order the table lists them:
 | `default` | string | What the value would be with nothing set. Empty string when there is none. |
 | `changed` | boolean | Whether `value` and `default` differ. |
 
-Every value is a string in JSON, including `verbose`, which is `"true"` or
-`"false"` rather than a boolean.
+Every value is a string in JSON, including `update-check` and `verbose`, which
+are `"true"` or `"false"` rather than booleans.
 
 `config get` writes the value alone under `--output text`, with no name and no
 padding, and one object with the same four fields under `--output json`.
@@ -198,14 +208,14 @@ command can produce are listed in [global flags](../global_flags.md).
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no setting called "<name>": the settings are output, pace, verbose` | That name is not a setting. | Use one of the three names in the message. Nothing was written. |
+| `error: no setting called "<name>": the settings are output, pace, update-check, verbose` | That name is not a setting. | Use one of the four names in the message. Nothing was written. |
 | `error: "device" is not a setting: which scanner to talk to is a property of the invocation rather than of this machine, so it is only ever the --device flag, and without it the only scanner attached is used: run "radiocli devices" to see what is attached` | `device` is a flag, never a stored setting. The tool remembers no scanner. | Pass `--device` on each command when more than one is attached. Nothing was written. |
 | `error: "wait" is not a setting: how long to wait for another radiocli is a property of the caller rather than of this machine, so it is only ever the --wait flag` | `wait` is a flag, never a stored setting. | Pass `--wait` on the command that needs it. Nothing was written. |
 | `error: "config" is not a setting: the config file cannot name itself: pass --config to read or write a different one` | The path of the config file is not kept inside it. | Pass `--config` to use a different file. Nothing was written. |
 | `error: "macros" is not a setting: a macro is a list of commands rather than a single value, and there can be any number of them, so they have a command of their own: run "radiocli config macro"` | Macros are a list, so they are not reachable through `get`, `set` or `unset`. The same message answers `macro`. | Use [`config macro`](config_macro.md). Nothing was written. |
 | `error: invalid pace "instant": want slow, medium, fast or turbo` | That is not one of the accepted paces. | Use one of the four values in the message. Nothing was written. |
 | `error: invalid output "yaml": want text or json` | That is not one of the accepted formats. | Use `text` or `json`. Nothing was written. |
-| `error: invalid verbose "maybe": want true or false` | That is not a true or false value. | Use `true` or `false`. Nothing was written. |
-| `error: accepts 1 arg(s), received 0` | `get` or `unset` was given no name. | Give one of the three setting names. |
+| `error: invalid verbose "maybe": want true or false` | That is not a true or false value. The same message names `update-check`. | Use `true` or `false`. Nothing was written. |
+| `error: accepts 1 arg(s), received 0` | `get` or `unset` was given no name. | Give one of the four setting names. |
 | `error: accepts 2 arg(s), received 1` | `set` was given a name and no value. | Give a value after the name. |
 | `error: reading <path>: open <path>: no such file or directory` | A file named with `--config` is not there. | Create it, or leave `--config` off to use the default file. A missing default file is not an error. |

@@ -86,6 +86,15 @@ type App struct {
 	// actual radio.
 	FindDevices func(ctx context.Context, log *slog.Logger) (found []device.Info, busy []string, err error)
 
+	// BeforeCommand runs once the settings are known and before the command
+	// does, and is given the top-level command's name. An error stops the
+	// command. It is set by main, and is how a newer release gets offered
+	// without the root command knowing what one is.
+	//
+	// It is nil unless main set it, which is every real invocation and not
+	// necessarily a test.
+	BeforeCommand func(ctx context.Context, command string) error
+
 	// device is the scanner connection, opened on first use by Device. It is
 	// unexported so nothing can use a connection that was never opened.
 	device *device.Scanner
@@ -113,6 +122,11 @@ type App struct {
 	// reverse order by Close so dependencies tear down after their users.
 	closers []func() error
 }
+
+// ErrDeclined is returned when somebody was asked whether to go on with their
+// command and said no. Nothing failed, so there is nothing to report and the
+// exit status is zero.
+var ErrDeclined = errors.New("chose not to continue")
 
 // ErrNoDevice is returned when no scanner was named and there is not a single
 // obvious one to use. Commands can test for it to tell "you did not say which
@@ -269,6 +283,12 @@ type Config struct {
 	// than a per-command choice because the right value depends on the
 	// scanner, not on what is being asked of it.
 	Pace device.Pace `json:"pace"`
+
+	// UpdateCheck allows looking for a newer release once a day and offering to
+	// install it. On by default, because somebody who does not know there is a
+	// newer release does not know to turn on being told. It is only ever acted
+	// on for a person at a terminal.
+	UpdateCheck bool `json:"update-check"`
 
 	// Wait is how long to wait for another invocation of the tool to finish
 	// with the scanner before giving up. Zero gives up at once.

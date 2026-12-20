@@ -5,8 +5,10 @@
 // Package update implements the "update" command, which replaces the running
 // program with the newest release published for it.
 //
-// It is the only command that talks to anything over the network, and the only
-// one that changes the tool itself rather than the scanner. Both are worth
+// It also holds Offer, which looks for a newer release once a day in front of
+// whatever command a person typed. Between them they are the only parts of the
+// tool that talk to anything over the network, and the command is the only one
+// that changes the tool itself rather than the scanner. Both are worth
 // saying out loud, because they are the reasons it is written the way it is.
 //
 // Nothing is installed that a published checksum does not vouch for. A release
@@ -20,7 +22,14 @@
 // It will not ask for administrator rights on its own. An install under
 // /usr/local/bin needs sudo to replace, and the command says so and stops. A
 // program that can silently re-run itself as root is a program nobody can audit
-// by reading the line they typed.
+// by reading the line they typed. Offer does run sudo, and differs in the part
+// that matters: it has just been told yes, and prints the whole line first.
+//
+// It looks for running daemons once it has finished, because one keeps the
+// program it started from and goes on being the old version. It says so and
+// leaves them alone. Restarting one from here would start it as root whenever
+// the update needed sudo, detached from the terminal or program it belongs to,
+// and could cut off a recording or a command partway through the menus.
 //
 // Two things were considered and left out. The first is running the new program
 // once before installing it, to prove it works: the checksum already proves the
@@ -130,8 +139,13 @@ func install(ctx context.Context, app *appcontext.App, rel release, want asset, 
 		return report{}, err
 	}
 
-	app.Notef("Downloading radiocli %s for %s.\n", rel.TagName, want.platform)
-	archive, digest, size, err := download(ctx, from, dir)
+	bar := newProgress(app)
+	if bar == nil {
+		app.Notef("Downloading radiocli %s for %s.\n", rel.TagName, want.platform)
+	} else {
+		app.Notef("Updating radiocli from %s to %s\n\n", buildinfo.Version, rel.TagName)
+	}
+	archive, digest, size, err := download(ctx, from, dir, bar)
 	if archive != "" {
 		temps = append(temps, archive)
 	}
@@ -142,7 +156,11 @@ func install(ctx context.Context, app *appcontext.App, rel release, want asset, 
 	if err := verify(want, from, sums, digest); err != nil {
 		return report{}, err
 	}
-	app.Notef("Checked it against the checksum published with the release.\n")
+	if bar == nil {
+		app.Notef("Checked it against the checksum published with the release.\n")
+	} else {
+		bar.step("Checked", "matches the published checksum")
+	}
 
 	staged, err := extract(archive, want, dir, modeOf(exe))
 	if staged != "" {
@@ -155,6 +173,10 @@ func install(ctx context.Context, app *appcontext.App, rel release, want asset, 
 	if err := replaceOn(goos, exe, staged); err != nil {
 		return report{}, err
 	}
+	if bar != nil {
+		bar.step("Installed", "replaced the old version")
+		app.Notef("\n")
+	}
 
 	return report{
 		From:      buildinfo.Version,
@@ -166,6 +188,36 @@ func install(ctx context.Context, app *appcontext.App, rel release, want asset, 
 		URL:       rel.HTMLURL,
 		Published: published(rel),
 	}, nil
+}
+
+// outdatedDaemons finds the running daemons that are not the version just
+// installed.
+//
+// One already on that version is left out, since restarting it would change
+// nothing. That happens when --force reinstalls the same release.
+//
+// Parameters:
+//   - app: the dependency container a failed check is logged through
+//   - installed: the tag that was installed
+//
+// Returns:
+//   - the daemons worth restarting, and empty rather than nil when there are
+//     none, so that the JSON holds a list either way
+//   - whether the check finished. The list may be short when it did not.
+func outdatedDaemons(app *appcontext.App, installed string) ([]daemon, bool) {
+	running, err := runningDaemons()
+	if err != nil {
+		// The update itself worked, so this is not a failure to report.
+		app.Log.Debug("looking for running daemons", "error", err)
+	}
+
+	outdated := []daemon{}
+	for _, d := range running {
+		if d.Version != installed {
+			outdated = append(outdated, daemon{Port: d.Port, Version: d.Version})
+		}
+	}
+	return outdated, err == nil
 }
 
 // published renders when a release was published, in a form something reading
@@ -198,8 +250,18 @@ func renderReport(app *appcontext.App, r report) error {
 	}
 
 	app.Printf("radiocli %s installed at %s\n", r.To, r.Path)
-	app.Notef("A radiocli daemon that is already running is still the old version. " +
-		"Restart it to pick this up.\n")
+	for _, d := range r.Daemons {
+		where := ""
+		if d.Port != "" {
+			where = " on " + d.Port
+		}
+		app.Notef("A radiocli daemon%s is still running %s. "+
+			"Stop it and start it again to pick up %s.\n", where, d.Version, r.To)
+	}
+	if !r.DaemonsChecked {
+		app.Notef("Could not check for every running radiocli daemon. " +
+			"If you have one running, restart it to pick this up.\n")
+	}
 	return nil
 }
 
@@ -306,6 +368,7 @@ func run(ctx context.Context, app *appcontext.App, opts options) error {
 	if err != nil {
 		return err
 	}
+	installed.Daemons, installed.DaemonsChecked = outdatedDaemons(app, installed.To)
 	return renderReport(app, installed)
 }
 

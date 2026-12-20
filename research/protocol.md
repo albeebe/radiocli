@@ -607,7 +607,7 @@ The reply is XML, one element per row. What each row carries:
 | Systems | Index, database id, Name, Avoid, Type, quick key, number tag |
 | Departments | Index, database id, Name, Avoid, quick key |
 | Sites | Index, database id, Name, Avoid, quick key |
-| Conventional frequencies | Index, database id, Name, Avoid, Freq, Mod, sub-audio setting and level, service type, number tag |
+| Conventional frequencies | Index, database id, Name, Avoid, Freq, Mod, sub-audio setting (`SAS`), `SAL`, service type, number tag |
 | Talkgroups | Index, database id, Name, Avoid, TGID, audio type, service type, number tag |
 | Site frequencies | Index, Freq |
 | Avoided frequencies | Freq, Avoid |
@@ -628,6 +628,33 @@ A favorites list read looks like this:
   <FL Index="2" Name="Favorites List 3" Monitor="Off" Q_Key="3" N_Tag="999" />
 </GLT>
 ```
+
+A conventional frequency, read off an SDS150 on 2026-12-20:
+
+```xml
+<CFREQ Index="15" CFreqId="0" Name="DISPATCH" Avoid="Off" Freq=" 155.550000MHz" Mod="Auto"
+       SAS="All" SAL="Off" SvcType="Custom 1" N_Tag="None" />
+```
+
+`SAS` is the tone the channel is set to, and `SAL` says whether it is locked out
+instead of required. Each was set through the channel's `Set Audio Type` menu and
+read back:
+
+| Set on the scanner | `SAS` | `SAL` |
+| ------------------ | ----- | ----- |
+| All | `All` | `Off` |
+| Analog Only, Search | `Tone Search` | `Off` |
+| Analog Only, CTCSS | `CTCSS 100.0Hz` | `Off` |
+| Analog Only, DCS | `DCS 023` | `Off` |
+| Analog Only, Set Lockout, CTCSS | `CTCSS 100.0Hz` | `On` |
+| Analog Only, Set Lockout, DCS | `DCS 023` | `On` |
+| Digital Only, Search | `NAC Search` | `Off` |
+| Digital Only, Set P25 NAC | `NAC 293h` | `Off` |
+
+A CTCSS tone under 100 Hz is padded, as `CTCSS  67.0Hz`, and a NAC always has
+three digits, as `NAC 005h`.
+
+The specification lists neither attribute for `TGID` rows.
 
 The sub-audio setting covers CTCSS, DCS, P25 NAC, DMR color code, NXDN RAN and
 area, depending on the system.
@@ -1034,6 +1061,12 @@ malformed reply.
 
 The trailing status is `0` if the real-time clock is bad, `1` if it is good. Note
 that a read has one more field than a write.
+
+The scanner's time zone is not in here. It is a separate setting, reached only
+through `Set Clock` in the Settings menu. A scanner with its GPS on works out its
+time from the satellites as that time zone, plus an hour when `<dst>` is `1`, so
+a correct time written here does not last when the two do not come to the right
+offset.
 
 ## `LCR`: location and range
 

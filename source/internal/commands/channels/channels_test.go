@@ -242,14 +242,14 @@ func TestNew(t *testing.T) {
 		}
 	})
 
-	// Verify each of the three subcommands is reachable
+	// Verify each of the five subcommands is reachable
 	t.Run("Subcommands", func(t *testing.T) {
 		attached := map[string]bool{}
 		for _, sub := range New(appcontext.New()).Commands() {
 			attached[sub.Name()] = true
 		}
 
-		for _, name := range []string{"new", "rename", "delete"} {
+		for _, name := range []string{"new", "rename", "priority", "tone", "delete"} {
 			if !attached[name] {
 				t.Errorf("the %s subcommand is not attached", name)
 			}
@@ -407,6 +407,30 @@ func Test_channel_address(t *testing.T) {
 	})
 }
 
+// Test_channel_tone covers writing a channel's tone for the table.
+//
+// Coverage: 100% (2 test cases covering both branches)
+//
+// Test cases:
+//   - Required: a tone the channel waits for is written as the scanner has it
+//   - LockedOut: a tone the channel stays closed for is marked
+func Test_channel_tone(t *testing.T) {
+	// Verify a tone the channel waits for is left as the scanner writes it
+	t.Run("Required", func(t *testing.T) {
+		if got, want := (channel{Tone: "CTCSS 100.0Hz"}).tone(), "CTCSS 100.0Hz"; got != want {
+			t.Errorf("tone is %q, wanted %q", got, want)
+		}
+	})
+
+	// Verify a locked out tone does not read as one the channel waits for
+	t.Run("LockedOut", func(t *testing.T) {
+		got := channel{Tone: "DCS 023", ToneLockedOut: true}.tone()
+		if want := "DCS 023 (locked out)"; got != want {
+			t.Errorf("tone is %q, wanted %q", got, want)
+		}
+	})
+}
+
 // Test_ask covers reading a department's channels, however they can be reached.
 //
 // Coverage: 100% (4 test cases covering every branch)
@@ -421,7 +445,7 @@ func Test_ask(t *testing.T) {
 	// Verify a conventional department's frequencies are read in one exchange
 	t.Run("Frequencies", func(t *testing.T) {
 		r := &radio{docs: map[string]string{
-			"GLT,CFREQ,0": `<GLT><CFREQ Name="DISPATCH" Index="0" Freq=" 153.980 " Avoid="Off"/></GLT>`,
+			"GLT,CFREQ,0": `<GLT><CFREQ Name="DISPATCH" Index="0" Freq=" 153.980 " SAS="CTCSS 103.5Hz" SAL="On" Avoid="Off"/></GLT>`,
 		}}
 		client := device.New(fakeConn{reply: r.reply})
 
@@ -429,8 +453,8 @@ func Test_ask(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ask: %v", err)
 		}
-		if len(found) != 1 || found[0].Frequency != "153.980" {
-			t.Errorf("ask read %+v, wanted the one channel and its frequency", found)
+		if len(found) != 1 || found[0].Frequency != "153.980" || found[0].Tone != "CTCSS 103.5Hz" || !found[0].ToneLockedOut {
+			t.Errorf("ask read %+v, wanted the one channel, its frequency and its tone", found)
 		}
 	})
 
@@ -987,22 +1011,23 @@ func Test_read(t *testing.T) {
 //   - Empty: a department holding nothing says so and is not an error
 //   - WriteFails: output that cannot be written is reported
 func Test_renderChannels(t *testing.T) {
-	// Verify the table names each channel and what it receives, with a dash for
-	// a talkgroup channel that has no frequency of its own
+	// Verify the table names each channel, what it receives and its tone, with a
+	// dash for whatever is not known
 	t.Run("Table", func(t *testing.T) {
 		app, out, _ := quiet()
 		found := []channel{
-			{Name: "DISPATCH", Frequency: "153.980"},
+			{Name: "DISPATCH", Frequency: "153.980", Tone: "All"},
 			{Name: "FIREGROUND"},
 		}
 
 		if err := renderChannels(app, found, false); err != nil {
 			t.Fatalf("renderChannels: %v", err)
 		}
-		for _, want := range []string{"RECEIVES", "DISPATCH", "153.980", "FIREGROUND", "-"} {
-			if !strings.Contains(out.String(), want) {
-				t.Errorf("renderChannels wrote %q, wanted %q in it", out.String(), want)
-			}
+		want := "NAME        RECEIVES  TONE\n" +
+			"DISPATCH    153.980   All\n" +
+			"FIREGROUND  -         -\n"
+		if out.String() != want {
+			t.Errorf("renderChannels wrote %q, wanted %q", out.String(), want)
 		}
 	})
 
@@ -1059,14 +1084,15 @@ func Test_renderChannels(t *testing.T) {
 //
 // Test cases:
 //   - Table: the channels are written for a person
-//   - Names: asking for names only leaves the frequencies out of the answer
+//   - Names: asking for names only leaves the frequencies and tones out of the
+//     answer
 //   - JSON: the channels are written for a program
 //   - NoDevice: a run with no scanner named is refused
 //   - ResolveFails: a department the scanner does not have is reported
 //   - ReadFails: a scanner that answers nothing at all is reported
 func Test_run(t *testing.T) {
 	docs := map[string]string{
-		"GLT,CFREQ,0": `<GLT><CFREQ Name="DISPATCH" Index="0" Freq="153.980" Avoid="Off"/></GLT>`,
+		"GLT,CFREQ,0": `<GLT><CFREQ Name="DISPATCH" Index="0" Freq="153.980" SAS="All" Avoid="Off"/></GLT>`,
 	}
 
 	// Verify the channels reach the output as a table
@@ -1092,8 +1118,8 @@ func Test_run(t *testing.T) {
 		if err := run(context.Background(), app, "0", true); err != nil {
 			t.Fatalf("run: %v", err)
 		}
-		if strings.Contains(out.String(), "153.980") {
-			t.Errorf("run wrote %q, wanted the frequency left out", out.String())
+		if strings.Contains(out.String(), "153.980") || strings.Contains(out.String(), "All") {
+			t.Errorf("run wrote %q, wanted the frequency and the tone left out", out.String())
 		}
 	})
 
@@ -1112,7 +1138,7 @@ func Test_run(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 			t.Fatalf("unmarshalling %q: %v", out.String(), err)
 		}
-		if len(got) != 1 || got[0].Frequency != "153.980" {
+		if len(got) != 1 || got[0].Frequency != "153.980" || got[0].Tone != "All" {
 			t.Errorf("run wrote %+v, wanted the one channel", got)
 		}
 	})

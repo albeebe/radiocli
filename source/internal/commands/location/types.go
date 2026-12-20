@@ -4,32 +4,43 @@
 
 package location
 
-import "time"
-
-// How long to wait for the GPS to work out where it is.
-//
-// The reads themselves are cheap, a round trip of roughly 30ms, so counting
-// attempts alone gives about a second of waiting and calls a working receiver
-// dead. The interval is what makes this a wait. A cold receiver indoors took
-// around twenty seconds to produce its first fix from a standing start, and
-// over fifty after being moved 1,300km by a zip code, which is a cold start as
-// far as the receiver is concerned.
-const (
-	fixAttempts = 90
-	fixInterval = time.Second
+import (
+	"errors"
+	"regexp"
+	"time"
 )
 
-// The menu entries that switch the GPS on and off.
+// defaultTimeout is how long to wait for the GPS to find its position.
+//
+// An SDS150 indoors, with its GPS just switched on, has been measured taking
+// anything from twenty seconds to six and a half minutes. This leaves room past
+// the longest of those.
+const defaultTimeout = 10 * time.Minute
+
+// fixFailures is how many reads of the GPS screen in a row may fail before the
+// scanner is taken to have gone.
+const fixFailures = 5
+
+// The menu entries that switch the GPS on and off, and the one showing what it
+// has found.
 //
 // The setting holds one of exactly two values, and the scanner shows the one
 // in force as the highlighted entry, so the same screen both sets it and
 // reports it.
 const (
 	gpsMenu        = "GPS"
+	gpsInformation = "See GPS Information"
 	setGPSFunction = "Set GPS Function"
 	gpsEnable      = "Enable"
 	gpsDisable     = "Disable"
 )
+
+// gpsScreen is the title of the screen showing what the receiver has found.
+const gpsScreen = "GPS Information"
+
+// gpsValid is the status the GPS screen shows once the receiver has a position.
+// Until then it reads "GPS Enabled", with "Acquiring..." on the line below.
+const gpsValid = "Valid"
 
 // menuAttempts is how many times the walk to the location menu is retried
 // while the scanner is still busy with a position it was just given.
@@ -92,6 +103,32 @@ const (
 // settleAttempts is how many reads to give the screen to change. Each read is
 // a round trip of roughly 30ms, so this is a fraction of a second.
 const settleAttempts = 40
+
+// errNoFix is the receiver not having found its position.
+var errNoFix = errors.New("the GPS did not find its position")
+
+// fixInterval is how long to leave between looks at the GPS screen, which the
+// scanner redraws about once a second. It is a variable so a test need not wait.
+var fixInterval = time.Second
+
+// numberPattern finds the numbers in a position on the GPS screen.
+var numberPattern = regexp.MustCompile(`\d+(?:\.\d+)?`)
+
+// fix is a position the receiver found.
+type fix struct {
+	Latitude   float64 `json:"latitude"`   // Degrees north of the equator, negative south
+	Longitude  float64 `json:"longitude"`  // Degrees east of the prime meridian, negative west
+	Satellites int     `json:"satellites"` // How many satellites the receiver is using
+}
+
+// gpsReport is the result "location gps" renders after switching the GPS on.
+type gpsReport struct {
+	report
+
+	// Fix reports whether the position is one the receiver found. When it is
+	// false the position is whatever the scanner was using before.
+	Fix bool `json:"fix"`
+}
 
 // report is the result this command renders.
 type report struct {

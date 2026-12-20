@@ -8,7 +8,7 @@ Your scanner keeps its favorites lists, its settings, its recordings and the col
 
 The card is reachable only when the scanner is started in mass storage mode. The scanner shows a USB prompt for about 15 seconds when it starts and boots into scanning if you do not answer, so you have to restart it with the cable connected and press `E` when asked. Choosing mass storage replaces the serial port rather than joining it, which means the scanner is not reachable by any other `radiocli` command while the card is mounted, and no other command can run alongside this one. Restart the scanner to get the serial port back.
 
-This is the only command in the tool that does not talk to the scanner, so it needs no scanner named and ignores the global `--device`, `--pace` and `--wait` flags.
+This command does not talk to the scanner, so it needs no scanner named and ignores the global `--device`, `--pace` and `--wait` flags.
 
 ## Usage
 

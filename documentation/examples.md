@@ -32,8 +32,8 @@ The examples on the rest of this page assume one scanner. With more, add
 `--device` to every command that touches the radio. The ones that have no use
 for it are `devices` and
 `audio`, which look at this computer rather than at a scanner, `version`,
-`config` and `update`, which are about the tool itself, `backup`, which reads the
-memory card instead of the serial port, and `colors palette`, which prints a
+`config` and `update`, which are about the tool itself, `backup` and
+`database`, which read the memory card instead of the serial port, and `colors palette`, which prints a
 built-in table.
 
 ## What is it doing right now
@@ -69,7 +69,7 @@ thing above it:
 radiocli favorites                                # the lists
 radiocli systems "GREENDALE, ST 00000"            # systems in a list
 radiocli departments "PUBLIC SAFETY"              # departments in a system
-radiocli channels "FIRE RESCUE"                   # channels, and what they receive
+radiocli channels "FIRE RESCUE"                   # channels, what they receive, and their tones
 radiocli channels "FIRE RESCUE" --names           # names only
 ```
 
@@ -99,6 +99,7 @@ Naming lists means **only** those. Everything else is switched off.
 
 ```
 radiocli location                                      # position and radius
+radiocli location current                              # where it really is, by GPS
 radiocli location set 24944                            # point it at a zip     (writes)
 radiocli location set 24944 --range 5                  # tighter radius        (writes)
 radiocli location set --position 38.433056,-79.839722  # an exact position     (writes)
@@ -108,8 +109,11 @@ radiocli location gps --off                            # stop following it     (
 radiocli location gps --status                         # is it following it?
 ```
 
-Three things worth knowing, because they surprise people:
+Four things worth knowing, because they surprise people:
 
+- **`location` is not where the scanner is.** It is the position being scanned
+  around, which can be an old zip. `location current` asks the GPS, which can
+  take several minutes, and puts everything back afterwards.
 - **Setting a zip switches the GPS off.** That is why the position stays put.
   `location gps` is the way back.
 - **The zip cannot be read back.** The scanner keeps the position, not the zip
@@ -264,6 +268,15 @@ radiocli discover delete "RC 1215-134210" --yes   # and remove it         (write
 scanning. Stop early with Ctrl-C and it still prints what it found. The scanner
 goes back to scanning afterwards, and nothing is left on it without `--keep`.
 
+To get names for the rest, copy the scanner's radio database to your computer
+once. `discover` then names the likeliest user of each frequency, and `identify`
+looks one up at any time:
+
+```
+radiocli database import --from ~/sds150-backup   # from a backup, or leave --from out to read the card
+radiocli identify 155.295 --tone "CTCSS 192.8Hz"  # who is likely to be using it
+```
+
 ## Listening to the weather
 
 ```
@@ -335,6 +348,25 @@ radiocli departments rename "POLICE" "POLICE DEPARTMENT"         (writes)
 radiocli channels rename "POLICE" "DISPACH" "DISPATCH"           (writes)
 ```
 
+A channel can be marked for priority scan, which the scanner checks in between
+the rest. It works on frequencies and talkgroups, and needs priority scan switched
+on in the scanner's own `Priority Scan` menu:
+
+```
+radiocli channels priority "POLICE" "DISPATCH"                   (writes)
+radiocli channels priority "POLICE" "DISPATCH" on                (writes)
+```
+
+A channel can be set to open only for one tone, which keeps out everybody else on
+a shared frequency. The wrong tone silences it, and `all` undoes it:
+
+```
+radiocli channels tone "POLICE" "DISPATCH"                       # the tone it has now
+radiocli channels tone "POLICE" "DISPATCH" "CTCSS 100.0"         (writes)
+radiocli channels tone "POLICE" "DISPATCH" "DCS 023" --lock-out  (writes)
+radiocli channels tone "POLICE" "DISPATCH" all                   (writes)
+```
+
 **Rename rather than delete and recreate.** A channel keeps its frequency and
 its per-channel settings through a rename, and loses all of them if it is made
 again from scratch.
@@ -393,6 +425,7 @@ radiocli volume                                   # current level
 radiocli volume set 8                             # 0 to 15               (writes)
 radiocli clock                                    # date and time
 radiocli clock sync                               # match this computer   (writes)
+radiocli clock zone                               # time zone it is set to
 radiocli power off --yes                          # turn it off           (writes)
 ```
 

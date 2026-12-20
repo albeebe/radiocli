@@ -2,7 +2,7 @@
 // Author: Alan Beebe
 // Created: 8/12/2026
 
-package backup
+package card
 
 import (
 	"errors"
@@ -13,7 +13,64 @@ import (
 	"testing"
 )
 
-// Test_cardDescribe tests the card describe method with 100% coverage.
+// useMountDirs points the search for a mounted card at a temporary directory
+// for the length of one test, so nothing real is looked at.
+//
+// Parameters:
+//   - t: the running test, whose cleanup restores the real mount points
+//   - dirs: the directories to search instead
+func useMountDirs(t *testing.T, dirs ...string) {
+	t.Helper()
+
+	previous := MountDirs
+	MountDirs = func() []string { return dirs }
+	t.Cleanup(func() { MountDirs = previous })
+}
+
+// writeCard lays out a scanner card at root, with an identity file naming the
+// radio.
+//
+// Parameters:
+//   - t: the running test
+//   - root: the volume the scanner's directory is created inside
+//   - fields: the model, serial and firmware, tab separated
+func writeCard(t *testing.T, root, fields string) {
+	t.Helper()
+
+	writeIdentity(t, root, "Scanner\t"+fields+"\n")
+}
+
+// writeIdentity lays out a scanner card at root, with the identity file written
+// exactly as given.
+//
+// Parameters:
+//   - t: the running test
+//   - root: the volume the scanner's directory is created inside
+//   - contents: what to write into the identity file
+func writeIdentity(t *testing.T, root, contents string) {
+	t.Helper()
+
+	writeFile(t, filepath.Join(root, DirName, infoFile), contents)
+}
+
+// writeFile writes a file, creating the directories above it.
+//
+// Parameters:
+//   - t: the running test
+//   - path: the file to write
+//   - contents: what to write into it
+func writeFile(t *testing.T, path, contents string) {
+	t.Helper()
+
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("making %s: %v", filepath.Dir(path), err)
+	}
+	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+		t.Fatalf("writing %s: %v", path, err)
+	}
+}
+
+// TestCard_Describe tests the card describe method with 100% coverage.
 //
 // Coverage: 100% (3 test cases covering all branches)
 //
@@ -21,53 +78,53 @@ import (
 //   - ModelAndSerial: both are named
 //   - ModelOnly: the model alone is named when the serial was not read
 //   - Neither: an unidentified scanner is reported
-func Test_cardDescribe(t *testing.T) {
+func TestCard_Describe(t *testing.T) {
 
 	// Verify that a fully identified card names the radio and the serial.
 	t.Run("ModelAndSerial", func(t *testing.T) {
-		c := card{Model: "SDS150", Serial: "1234567"}
+		c := Card{Model: "SDS150", Serial: "1234567"}
 
-		if got, want := c.describe(), "SDS150 1234567"; got != want {
+		if got, want := c.Describe(), "SDS150 1234567"; got != want {
 			t.Fatalf("got %q, want %q", got, want)
 		}
 	})
 
 	// Verify that a card with no serial still names the radio.
 	t.Run("ModelOnly", func(t *testing.T) {
-		c := card{Model: "SDS150"}
+		c := Card{Model: "SDS150"}
 
-		if got, want := c.describe(), "SDS150"; got != want {
+		if got, want := c.Describe(), "SDS150"; got != want {
 			t.Fatalf("got %q, want %q", got, want)
 		}
 	})
 
 	// Verify that a card that identified itself with nothing says so.
 	t.Run("Neither", func(t *testing.T) {
-		if got, want := (card{}).describe(), "an unidentified scanner"; got != want {
+		if got, want := (Card{}).Describe(), "an unidentified scanner"; got != want {
 			t.Fatalf("got %q, want %q", got, want)
 		}
 	})
 }
 
-// Test_cardDir tests the card dir method with 100% coverage.
+// TestCard_Dir tests the card dir method with 100% coverage.
 //
 // Coverage: 100% (1 test case covering all branches)
 //
 // Test cases:
 //   - Success: the scanner's directory sits inside the volume
-func Test_cardDir(t *testing.T) {
+func TestCard_Dir(t *testing.T) {
 
 	// Verify that the scanner's directory is found inside the volume.
 	t.Run("Success", func(t *testing.T) {
-		c := card{Root: filepath.Join("/Volumes", "NO NAME")}
+		c := Card{Root: filepath.Join("/Volumes", "NO NAME")}
 
-		if got, want := c.dir(), filepath.Join("/Volumes", "NO NAME", cardDir); got != want {
+		if got, want := c.Dir(), filepath.Join("/Volumes", "NO NAME", DirName); got != want {
 			t.Fatalf("got %q, want %q", got, want)
 		}
 	})
 }
 
-// Test_findCard tests the findCard function with 100% coverage.
+// TestFind tests the Find function with 100% coverage.
 //
 // Coverage: 100% (3 test cases covering all branches)
 //
@@ -75,7 +132,7 @@ func Test_cardDir(t *testing.T) {
 //   - Success: a card mounted under a searched directory is found
 //   - NoCard: a mount point holding no card is reported
 //   - UnlistableDirectory: a directory that cannot be listed is passed over
-func Test_findCard(t *testing.T) {
+func TestFind(t *testing.T) {
 
 	// Verify that a mounted card is found by its contents.
 	t.Run("Success", func(t *testing.T) {
@@ -85,7 +142,7 @@ func Test_findCard(t *testing.T) {
 
 		useMountDirs(t, mounts)
 
-		c, err := findCard()
+		c, err := Find()
 		if err != nil {
 			t.Fatalf("finding the card: %v", err)
 		}
@@ -106,7 +163,7 @@ func Test_findCard(t *testing.T) {
 
 		useMountDirs(t, mounts)
 
-		if _, err := findCard(); !errors.Is(err, errNoCard) {
+		if _, err := Find(); !errors.Is(err, ErrNoCard) {
 			t.Fatalf("expected no card, got %v", err)
 		}
 	})
@@ -116,13 +173,13 @@ func Test_findCard(t *testing.T) {
 	t.Run("UnlistableDirectory", func(t *testing.T) {
 		useMountDirs(t, filepath.Join(t.TempDir(), "nothing-is-mounted-here"))
 
-		if _, err := findCard(); !errors.Is(err, errNoCard) {
+		if _, err := Find(); !errors.Is(err, ErrNoCard) {
 			t.Fatalf("expected no card, got %v", err)
 		}
 	})
 }
 
-// Test_openCard tests the openCard function with 100% coverage.
+// TestOpen tests the Open function with 100% coverage.
 //
 // Coverage: 100% (4 test cases covering all branches)
 //
@@ -132,14 +189,14 @@ func Test_findCard(t *testing.T) {
 //   - NotACard: a path holding no card is reported
 //   - ScannerDirectoryElsewhere: a directory named like the scanner's but not on
 //     a card is reported
-func Test_openCard(t *testing.T) {
+func TestOpen(t *testing.T) {
 
 	// Verify that the volume itself is accepted.
 	t.Run("Volume", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "NO NAME")
 		writeCard(t, root, "SDS150\t1234567\t1.06.05")
 
-		c, err := openCard(root)
+		c, err := Open(root)
 		if err != nil {
 			t.Fatalf("opening the card: %v", err)
 		}
@@ -153,7 +210,7 @@ func Test_openCard(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "NO NAME")
 		writeCard(t, root, "SDS150\t1234567\t1.06.05")
 
-		c, err := openCard(filepath.Join(root, cardDir))
+		c, err := Open(filepath.Join(root, DirName))
 		if err != nil {
 			t.Fatalf("opening the card: %v", err)
 		}
@@ -166,7 +223,7 @@ func Test_openCard(t *testing.T) {
 	t.Run("NotACard", func(t *testing.T) {
 		path := t.TempDir()
 
-		if _, err := openCard(path); err == nil {
+		if _, err := Open(path); err == nil {
 			t.Fatal("expected a path with no card to be refused")
 		} else if !strings.Contains(err.Error(), "does not hold a scanner card") {
 			t.Fatalf("unexpected error: %v", err)
@@ -176,20 +233,20 @@ func Test_openCard(t *testing.T) {
 	// Verify that a directory named like the scanner's, with nothing above it,
 	// is still refused.
 	t.Run("ScannerDirectoryElsewhere", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), cardDir)
+		path := filepath.Join(t.TempDir(), DirName)
 		if err := os.MkdirAll(path, 0o755); err != nil {
 			t.Fatalf("making the directory: %v", err)
 		}
 
 		// The directory has no directory of its own inside it, so neither the
 		// path nor its parent reads as a card.
-		if _, err := openCard(filepath.Join(path, cardDir)); err == nil {
+		if _, err := Open(filepath.Join(path, DirName)); err == nil {
 			t.Fatal("expected the path to be refused")
 		}
 	})
 }
 
-// Test_readCard tests the readCard function with 100% coverage.
+// Test_read tests the read function with 100% coverage.
 //
 // Coverage: 100% (6 test cases covering all branches)
 //
@@ -200,14 +257,14 @@ func Test_openCard(t *testing.T) {
 //   - ShortRecord: a record with too few fields is passed over
 //   - NotACard: a path with no scanner directory is refused
 //   - NotADirectory: a file where the scanner's directory should be is refused
-func Test_readCard(t *testing.T) {
+func Test_read(t *testing.T) {
 
 	// Verify that the identity file is read.
 	t.Run("Success", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "NO NAME")
 		writeCard(t, root, "SDS150\t1234567\t1.06.05")
 
-		c, ok := readCard(root)
+		c, ok := read(root)
 		if !ok {
 			t.Fatal("expected a card")
 		}
@@ -219,11 +276,11 @@ func Test_readCard(t *testing.T) {
 	// Verify that a damaged card is still backed up rather than refused.
 	t.Run("NoIdentityFile", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "NO NAME")
-		if err := os.MkdirAll(filepath.Join(root, cardDir), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(root, DirName), 0o755); err != nil {
 			t.Fatalf("making the card: %v", err)
 		}
 
-		c, ok := readCard(root)
+		c, ok := read(root)
 		if !ok {
 			t.Fatal("expected a card")
 		}
@@ -237,7 +294,7 @@ func Test_readCard(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "NO NAME")
 		writeIdentity(t, root, "Version\t1\t2\t3\r\nScanner\tSDS150\t1234567\t1.06.05\r\n")
 
-		c, ok := readCard(root)
+		c, ok := read(root)
 		if !ok {
 			t.Fatal("expected a card")
 		}
@@ -251,7 +308,7 @@ func Test_readCard(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "NO NAME")
 		writeIdentity(t, root, "Scanner\tSDS150\n")
 
-		c, ok := readCard(root)
+		c, ok := read(root)
 		if !ok {
 			t.Fatal("expected a card")
 		}
@@ -262,7 +319,7 @@ func Test_readCard(t *testing.T) {
 
 	// Verify that a path with no scanner directory is not a card.
 	t.Run("NotACard", func(t *testing.T) {
-		if _, ok := readCard(t.TempDir()); ok {
+		if _, ok := read(t.TempDir()); ok {
 			t.Fatal("expected no card")
 		}
 	})
@@ -271,11 +328,11 @@ func Test_readCard(t *testing.T) {
 	// a card.
 	t.Run("NotADirectory", func(t *testing.T) {
 		root := t.TempDir()
-		if err := os.WriteFile(filepath.Join(root, cardDir), []byte("not a directory"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, DirName), []byte("not a directory"), 0o600); err != nil {
 			t.Fatalf("writing the file: %v", err)
 		}
 
-		if _, ok := readCard(root); ok {
+		if _, ok := read(root); ok {
 			t.Fatal("expected no card")
 		}
 	})
