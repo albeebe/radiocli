@@ -287,10 +287,11 @@ func Test_main(t *testing.T) {
 
 // Test_run tests the run function with 100% coverage.
 //
-// Coverage: 100% (7 test cases covering all branches)
+// Coverage: 100% (8 test cases covering all branches)
 //
 // Test cases:
 //   - Success: a command that succeeds gives an exit code of zero
+//   - Declined: somebody choosing not to go on is not a failure
 //   - CommandFailed: a failing command is reported and gives an exit code of one
 //   - ShutdownFailed: a closer that fails is reported
 //   - RanOnDaemon: a busy scanner sends the invocation to the daemon holding it
@@ -310,6 +311,22 @@ func Test_run(t *testing.T) {
 		}
 		if stderr.Len() != 0 {
 			t.Errorf("the command complained: %q", stderr.String())
+		}
+	})
+
+	// Verify that stopping by choice is silent and succeeds.
+	t.Run("Declined", func(t *testing.T) {
+		old := commands
+		commands = []func(*appcontext.App) *cobra.Command{func(*appcontext.App) *cobra.Command {
+			return &cobra.Command{Use: "stub", RunE: func(*cobra.Command, []string) error {
+				return appcontext.ErrDeclined
+			}}
+		}}
+		t.Cleanup(func() { commands = old })
+		_, _, stderr := program(t, nil, "stub")
+
+		if code := run(); code != 0 || stderr.Len() != 0 {
+			t.Errorf("exited with %d and said %q, want a quiet success", code, stderr.String())
 		}
 	})
 

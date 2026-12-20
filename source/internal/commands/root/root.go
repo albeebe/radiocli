@@ -55,7 +55,17 @@ func New(app *appcontext.App) *cobra.Command {
 			if err := app.Config.Validate(); err != nil {
 				return err
 			}
-			return app.Init(cmd.Context())
+			if err := app.Init(cmd.Context()); err != nil || app.BeforeCommand == nil {
+				return err
+			}
+
+			// The command directly under this one, so that "config set" is
+			// known as "config".
+			top := cmd
+			for top.HasParent() && top.Parent().HasParent() {
+				top = top.Parent()
+			}
+			return app.BeforeCommand(cmd.Context(), top.Name())
 		},
 	}
 

@@ -202,7 +202,19 @@ func run() int {
 		return reader
 	}
 
+	// Offer a newer release before the command somebody typed. Only this App is
+	// given it, and only an invocation of its own acts on it, so a command run
+	// for a daemon's client is never held up by a question.
+	app.BeforeCommand = func(ctx context.Context, command string) error {
+		return update.Offer(ctx, app, command)
+	}
+
 	if err := newTree(app).ExecuteContext(ctx); err != nil {
+		// Somebody who updated and then chose not to go on got what they wanted.
+		if errors.Is(err, appcontext.ErrDeclined) {
+			return 0
+		}
+
 		// A scanner somebody else is holding is the one failure with a second
 		// thing worth trying, because a daemon may be holding it precisely so
 		// that this command can queue rather than be refused.

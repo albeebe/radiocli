@@ -55,6 +55,7 @@ The file is JSON with these keys. All are optional.
 | `verbose` | boolean | Same as `--verbose`. |
 | `output` | string | Same as `--output`. Accepts exactly `text` or `json`. |
 | `pace` | string | Same as `--pace`. Accepts exactly `slow`, `medium`, `fast` or `turbo`. |
+| `update-check` | boolean | Whether a newer release is looked for once a day and offered before a command. `true` when absent. Has no flag; see [update](commands/update.md#the-daily-offer). |
 | `macros` | array of object | The macros a front end offers as buttons. Absent until one is created, changed or deleted; see below. |
 
 Each entry of `macros` is an object with these keys:

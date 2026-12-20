@@ -10,6 +10,8 @@ The design is shaped by three decisions worth knowing before reading the code. N
 
 Once the new program is in place, the command asks the `broker` package which daemons are running and names any still on another version, since a running daemon keeps the program it started from. It does not restart them: under `sudo` the replacement would run as root, detached from whatever started the original, and stopping one could interrupt a recording or a menu walk. Failing to look is never reported as the update failing.
 
+The package also holds `Offer`, which `main` runs in front of every command. Once a day it looks for a newer release and offers to install it, then offers to go on with the command that was typed. Most of it is about who not to ask: a question printed in front of a script or an agent stops it, so it stays silent unless the `terminal` package says a person typed the command. The install is this same program run again as `radiocli update`, through `sudo` if need be, so there is one way to install and only that step runs as root. Going on replaces the process with the new version.
+
 The replacement itself is a single rename on Unix, which is atomic and works on a running program because the process keeps the file it started from. Windows cannot overwrite the image of a running process but can rename it, so the running program is moved aside first and swept up on a later run.
 
 ## How we use it?

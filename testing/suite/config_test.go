@@ -45,11 +45,11 @@ func TestConfig(t *testing.T) {
 	var found []setting
 	mustJSON(t, &found, "config")
 
-	// The three the tool keeps. A fourth appearing here is a setting somebody
+	// The four the tool keeps. A fifth appearing here is a setting somebody
 	// added without documenting it, and a missing one is a setting that
 	// quietly stopped being reachable. The scanner is not among them: it is
 	// named per invocation with --device and never written down.
-	want := []string{"output", "pace", "verbose"}
+	want := []string{"output", "pace", "update-check", "verbose"}
 	if len(found) != len(want) {
 		t.Fatalf("config reports %d settings, wanted %d: %+v", len(found), len(want), found)
 	}

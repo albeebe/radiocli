@@ -63,6 +63,8 @@ radiocli update --check     # is there a newer one?
 radiocli update             # install it
 ```
 
+You do not have to remember to check. Once a day, when you type a command on a Mac or Linux, it asks GitHub whether there is a newer release and offers to install it. Scripts and AI agents are never asked. `radiocli config set update-check false` turns it off.
+
 It downloads the release built for your computer, checks it against the checksum published with it, and replaces itself. If you put it in `/usr/local/bin` you will need `sudo radiocli update`, and it will tell you so rather than asking for your password on its own. On a Mac there is no `xattr` step this way: the quarantine flag is something your browser attaches to a download, so a file the tool fetches for itself never gets one.
 
 ## Plugging in the scanner

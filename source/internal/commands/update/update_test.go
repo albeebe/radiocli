@@ -223,10 +223,11 @@ func TestNew(t *testing.T) {
 // Test_install tests downloading a release, checking it, and putting it in
 // place.
 //
-// Coverage: 100% (7 test cases covering every branch)
+// Coverage: 100% (8 test cases covering every branch)
 //
 // Test cases:
 //   - Installs: the program is replaced and everything staged is cleaned up
+//   - ShowsProgress: a terminal gets a bar and a line for each step
 //   - NotWritable: the check that runs before anything is downloaded
 //   - NoChecksums: a release publishing none is refused
 //   - AssetMissing: a release without this platform's file
@@ -270,6 +271,29 @@ func Test_install(t *testing.T) {
 		}
 		if len(left) != 1 {
 			t.Errorf("expected only the program to be left, found: %v", left)
+		}
+	})
+
+	// Verify that a terminal gets the bar and the steps in place of the lines,
+	// and that the bar ends full
+	t.Run("ShowsProgress", func(t *testing.T) {
+		pretendPlatform(t, "darwin", "arm64")
+		pretendVersion(t, "v0.1.0")
+		pretendWidth(t, 80)
+		rel := releaseServer(t, "v0.1.1", "")
+		app, _, notes := newApp(t)
+		want, _ := assetFor(goos, goarch)
+
+		if _, err := install(context.Background(), app, rel, want, installedProgram(t), options{}); err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		for _, part := range []string{"from v0.1.0 to v0.1.1", "100%", "Checked", "Installed"} {
+			if !strings.Contains(notes.String(), part) {
+				t.Errorf("expected %q in the display, got: %q", part, notes.String())
+			}
+		}
+		if strings.Contains(notes.String(), "Downloading radiocli") {
+			t.Errorf("expected the plain lines to be gone, got: %q", notes.String())
 		}
 	})
 

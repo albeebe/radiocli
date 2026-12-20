@@ -5,8 +5,10 @@
 // Package update implements the "update" command, which replaces the running
 // program with the newest release published for it.
 //
-// It is the only command that talks to anything over the network, and the only
-// one that changes the tool itself rather than the scanner. Both are worth
+// It also holds Offer, which looks for a newer release once a day in front of
+// whatever command a person typed. Between them they are the only parts of the
+// tool that talk to anything over the network, and the command is the only one
+// that changes the tool itself rather than the scanner. Both are worth
 // saying out loud, because they are the reasons it is written the way it is.
 //
 // Nothing is installed that a published checksum does not vouch for. A release
@@ -20,7 +22,8 @@
 // It will not ask for administrator rights on its own. An install under
 // /usr/local/bin needs sudo to replace, and the command says so and stops. A
 // program that can silently re-run itself as root is a program nobody can audit
-// by reading the line they typed.
+// by reading the line they typed. Offer does run sudo, and differs in the part
+// that matters: it has just been told yes, and prints the whole line first.
 //
 // It looks for running daemons once it has finished, because one keeps the
 // program it started from and goes on being the old version. It says so and
@@ -136,8 +139,13 @@ func install(ctx context.Context, app *appcontext.App, rel release, want asset, 
 		return report{}, err
 	}
 
-	app.Notef("Downloading radiocli %s for %s.\n", rel.TagName, want.platform)
-	archive, digest, size, err := download(ctx, from, dir)
+	bar := newProgress(app)
+	if bar == nil {
+		app.Notef("Downloading radiocli %s for %s.\n", rel.TagName, want.platform)
+	} else {
+		app.Notef("Updating radiocli from %s to %s\n\n", buildinfo.Version, rel.TagName)
+	}
+	archive, digest, size, err := download(ctx, from, dir, bar)
 	if archive != "" {
 		temps = append(temps, archive)
 	}
@@ -148,7 +156,11 @@ func install(ctx context.Context, app *appcontext.App, rel release, want asset, 
 	if err := verify(want, from, sums, digest); err != nil {
 		return report{}, err
 	}
-	app.Notef("Checked it against the checksum published with the release.\n")
+	if bar == nil {
+		app.Notef("Checked it against the checksum published with the release.\n")
+	} else {
+		bar.step("Checked", "matches the published checksum")
+	}
 
 	staged, err := extract(archive, want, dir, modeOf(exe))
 	if staged != "" {
@@ -160,6 +172,10 @@ func install(ctx context.Context, app *appcontext.App, rel release, want asset, 
 
 	if err := replaceOn(goos, exe, staged); err != nil {
 		return report{}, err
+	}
+	if bar != nil {
+		bar.step("Installed", "replaced the old version")
+		app.Notef("\n")
 	}
 
 	return report{

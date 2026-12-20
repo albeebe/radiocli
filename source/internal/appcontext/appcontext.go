@@ -515,9 +515,10 @@ func (a *App) applyPace(client *device.Scanner) {
 //   - *Config holding the built-in defaults
 func defaultConfig() *Config {
 	return &Config{
-		Output: OutputText,
-		Pace:   device.DefaultPace,
-		Macros: defaultMacros(),
+		Output:      OutputText,
+		Pace:        device.DefaultPace,
+		Macros:      defaultMacros(),
+		UpdateCheck: true,
 	}
 }
 

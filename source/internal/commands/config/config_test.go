@@ -216,6 +216,29 @@ func Test_newSet(t *testing.T) {
 	})
 }
 
+// Test_settings tests that every setting reaches the field it is named after.
+//
+// Coverage: 100% (1 test case covering the setting no other test changes)
+//
+// Test cases:
+//   - UpdateCheck: the daily look for a release is on until turned off
+func Test_settings(t *testing.T) {
+	// Verify both the default and the change, as the file has them.
+	t.Run("UpdateCheck", func(t *testing.T) {
+		app, _, _ := isolate(t)
+
+		if !saved(t, app).UpdateCheck {
+			t.Error("the check is off with nothing set")
+		}
+		if err := execute(t, app, "set", "update-check", "false"); err != nil {
+			t.Fatalf("config set: %v", err)
+		}
+		if saved(t, app).UpdateCheck {
+			t.Error("the check is on after being turned off")
+		}
+	})
+}
+
 // Test_newUnset tests the newUnset function with 100% coverage.
 //
 // Coverage: 100% (2 test cases covering all branches)
@@ -538,7 +561,7 @@ func Test_names(t *testing.T) {
 				t.Errorf("the settings read as %q, which leaves out %q", got, s.Name)
 			}
 		}
-		if want := "output, pace, verbose"; got != want {
+		if want := "output, pace, update-check, verbose"; got != want {
 			t.Errorf("the settings read as %q, want %q", got, want)
 		}
 	})

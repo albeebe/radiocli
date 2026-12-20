@@ -5,9 +5,7 @@
 package config
 
 import (
-	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/albeebe/radiocli/internal/appcontext"
 	"github.com/albeebe/radiocli/internal/device"
@@ -83,18 +81,18 @@ var settings = []setting{
 		},
 	},
 	{
+		Name:    "update-check",
+		Summary: "Whether to look for a newer release once a day.",
+		Values:  []string{"true", "false"},
+		get:     func(c *appcontext.Config) string { return strconv.FormatBool(c.UpdateCheck) },
+		set:     func(c *appcontext.Config, v string) error { return setBool(&c.UpdateCheck, v) },
+	},
+	{
 		Name:    "verbose",
 		Summary: "Whether to log the exchange with the scanner.",
 		Values:  []string{"true", "false"},
 		get:     func(c *appcontext.Config) string { return strconv.FormatBool(c.Verbose) },
-		set: func(c *appcontext.Config, v string) error {
-			on, err := strconv.ParseBool(strings.TrimSpace(v))
-			if err != nil {
-				return fmt.Errorf("invalid value %q: want true or false", v)
-			}
-			c.Verbose = on
-			return nil
-		},
+		set:     func(c *appcontext.Config, v string) error { return setBool(&c.Verbose, v) },
 	},
 }
 

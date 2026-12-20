@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -40,7 +41,8 @@ func New(app *appcontext.App) *cobra.Command {
 		Use:   "config",
 		Short: "Report the tool's own settings",
 		Long: "Config reports the settings this tool keeps for itself: how to render results,\n" +
-			"how quickly to send keys, and whether to log the exchange.\n\n" +
+			"how quickly to send keys, whether to log the exchange, and whether to look for\n" +
+			"newer releases.\n\n" +
 			"These are settings of radiocli, not of the scanner. Nothing here touches the\n" +
 			"radio, and no scanner needs to be attached.\n\n" +
 			"What is reported is what the config file holds, not what this run resolved:\n" +
@@ -489,6 +491,23 @@ func runUnset(app *appcontext.App, name string) error {
 	}
 
 	return renderSaved(app, s)
+}
+
+// setBool parses a true or false onto a setting.
+//
+// Parameters:
+//   - into: the setting to change
+//   - value: the value as it was typed
+//
+// Returns:
+//   - error if the value is neither
+func setBool(into *bool, value string) error {
+	on, err := strconv.ParseBool(strings.TrimSpace(value))
+	if err != nil {
+		return fmt.Errorf("invalid value %q: want true or false", value)
+	}
+	*into = on
+	return nil
 }
 
 // shown renders a value for a person reading it. An empty setting is a real

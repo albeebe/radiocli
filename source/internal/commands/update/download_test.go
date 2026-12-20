@@ -152,7 +152,7 @@ func Test_download(t *testing.T) {
 		dir := t.TempDir()
 
 		path, digest, size, err := download(context.Background(),
-			releaseAsset{Name: "a", URL: server.URL, Size: int64(len(body))}, dir)
+			releaseAsset{Name: "a", URL: server.URL, Size: int64(len(body))}, dir, nil)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -172,7 +172,7 @@ func Test_download(t *testing.T) {
 	// Verify that a directory which cannot be staged in fails before anything
 	// is fetched
 	t.Run("NoStagingDirectory", func(t *testing.T) {
-		_, _, _, err := download(context.Background(), releaseAsset{}, "/no/such/place")
+		_, _, _, err := download(context.Background(), releaseAsset{}, "/no/such/place", nil)
 		if err == nil || !strings.Contains(err.Error(), "staging") {
 			t.Errorf("expected staging to fail, got: %v", err)
 		}
@@ -184,7 +184,7 @@ func Test_download(t *testing.T) {
 		server.Close()
 
 		if _, _, _, err := download(context.Background(),
-			releaseAsset{URL: server.URL}, t.TempDir()); err == nil {
+			releaseAsset{URL: server.URL}, t.TempDir(), nil); err == nil {
 			t.Error("expected a closed server to fail the download")
 		}
 	})
@@ -196,7 +196,7 @@ func Test_download(t *testing.T) {
 		})
 
 		_, _, _, err := download(context.Background(),
-			releaseAsset{URL: server.URL}, t.TempDir())
+			releaseAsset{URL: server.URL}, t.TempDir(), nil)
 		if err == nil || !strings.Contains(err.Error(), "404") {
 			t.Errorf("expected the status to be reported, got: %v", err)
 		}
@@ -211,7 +211,7 @@ func Test_download(t *testing.T) {
 		})
 
 		_, _, _, err := download(context.Background(),
-			releaseAsset{Name: "a", URL: server.URL}, t.TempDir())
+			releaseAsset{Name: "a", URL: server.URL}, t.TempDir(), nil)
 		if err == nil || !strings.Contains(err.Error(), "downloading") {
 			t.Errorf("expected the interrupted download to be reported, got: %v", err)
 		}
@@ -226,7 +226,7 @@ func Test_download(t *testing.T) {
 		})
 
 		_, _, _, err := download(context.Background(),
-			releaseAsset{Name: "a", URL: server.URL}, t.TempDir())
+			releaseAsset{Name: "a", URL: server.URL}, t.TempDir(), nil)
 		if err == nil || !strings.Contains(err.Error(), "larger than") {
 			t.Errorf("expected the cap to refuse it, got: %v", err)
 		}
@@ -240,7 +240,7 @@ func Test_download(t *testing.T) {
 		})
 
 		_, _, _, err := download(context.Background(),
-			releaseAsset{Name: "a", URL: server.URL, Size: 9999}, t.TempDir())
+			releaseAsset{Name: "a", URL: server.URL, Size: 9999}, t.TempDir(), nil)
 		if err == nil || !strings.Contains(err.Error(), "did not finish") {
 			t.Errorf("expected the size mismatch to be reported, got: %v", err)
 		}
