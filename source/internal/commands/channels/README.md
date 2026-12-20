@@ -1,7 +1,7 @@
 # channels
 
 ## What this does?
-This package is the `channels` command: it lists the channels inside one department, with what each one receives and the tone it is set to open on, and its `new`, `rename` and `delete` subcommands change that list. Its `priority` subcommand reports or sets whether one channel is a priority channel. A channel is the smallest thing the scanner holds, so this is where a frequency or a talkgroup actually gets written down.
+This package is the `channels` command: it lists the channels inside one department, with what each one receives and the tone it is set to open on, and its `new`, `rename` and `delete` subcommands change that list. Its `priority` subcommand reports or sets whether one channel is a priority channel, and `tone` the tone it waits for. A channel is the smallest thing the scanner holds, so this is where a frequency or a talkgroup actually gets written down.
 
 ## Why we use it?
 The scanner lists a department's channels in one exchange, with the frequency or talkgroup and the tone of each. There is no command at all for creating, renaming or deleting one. Those are done the way a person does it, by walking the scanner's own menus and reading its screen, which takes a few seconds.
@@ -9,6 +9,8 @@ The scanner lists a department's channels in one exchange, with the frequency or
 Keeping this as its own command is what turns that walk into one line, with the safety a blind walk does not have. The protocol is tried first, since it is one exchange and it is the only one of the two that reports a tone or what a talkgroup channel holds, and the menu walk stays behind it as the fallback that keeps a firmware answering differently from taking the command with it. What a channel receives is one argument rather than two, because a frequency and a talkgroup are the same thing said two ways: the address of what the channel hears. Which one a department takes is decided by the system above it, so `new` reads the entry screen the scanner opened and refuses the wrong kind before typing anything, rather than letting a talkgroup of 9051 be created as 9051 MHz. Every write reads the scanner back afterwards, because the radio is the only authority on what it holds, and `delete` requires `--yes` since nothing here keeps a copy of what it removes.
 
 `priority` lives here rather than in the listing because the protocol's channel lists do not carry the flag. Reading it means opening each channel's own menu and stopping the scan, so it is asked for one channel at a time. It opens that menu by the channel's index, and takes the answer from the priority screen's `Value`, which is also how a change is read back.
+
+`tone` takes its answer from the channel list, so reporting costs no menu and does not stop the scan. Setting one goes through the channel's `Set Audio Type` menu, because the scanner has no command for it. The scanner saves a search as soon as `Analog Only` or `Digital Only` is chosen, before the tone itself, so a walk that fails part way has already changed the channel. That is why `types.go` holds the scanner's own lists of tones and codes: one it does not have is refused before the menu is opened.
 
 ## How we use it?
 ```go
@@ -37,6 +39,12 @@ radiocli --device $SDS channels delete "FIRE RESCUE" "FIRE DISPATCH" --yes
 # See whether a channel is a priority channel, then make it one.
 radiocli --device $SDS channels priority "FIRE RESCUE" DISPATCH
 radiocli --device $SDS channels priority "FIRE RESCUE" DISPATCH on
+
+# See the tone a channel waits for, then set one, lock one out, and clear it.
+radiocli --device $SDS channels tone "FIRE RESCUE" DISPATCH
+radiocli --device $SDS channels tone "FIRE RESCUE" DISPATCH "CTCSS 100.0"
+radiocli --device $SDS channels tone "FIRE RESCUE" DISPATCH "DCS 023" --lock-out
+radiocli --device $SDS channels tone "FIRE RESCUE" DISPATCH all
 
 # The same listing for a script.
 radiocli --device $SDS channels "FIRE RESCUE" -o json

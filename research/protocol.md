@@ -651,6 +651,9 @@ read back:
 | Digital Only, Search | `NAC Search` | `Off` |
 | Digital Only, Set P25 NAC | `NAC 293h` | `Off` |
 
+A CTCSS tone under 100 Hz is padded, as `CTCSS  67.0Hz`, and a NAC always has
+three digits, as `NAC 005h`.
+
 The specification lists neither attribute for `TGID` rows.
 
 The sub-audio setting covers CTCSS, DCS, P25 NAC, DMR color code, NXDN RAN and

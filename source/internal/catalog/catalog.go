@@ -468,11 +468,13 @@ func Frequencies(doc string) ([]Channel, error) {
 
 	channels := make([]Channel, 0, len(elements))
 	for _, e := range elements {
+		// A tone under 100 Hz arrives padded, as "CTCSS  67.0Hz", so the spacing
+		// is taken out to leave one way of writing each.
 		channels = append(channels, Channel{
 			Name:          e.Get("Name"),
 			Index:         e.Get("Index"),
 			Frequency:     e.Get("Freq"),
-			Tone:          e.Get("SAS"),
+			Tone:          strings.Join(strings.Fields(e.Get("SAS")), " "),
 			ToneLockedOut: e.Is("SAL", "On"),
 			Avoided:       !e.Is("Avoid", "Off"),
 			Avoid:         e.Get("Avoid"),

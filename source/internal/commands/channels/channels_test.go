@@ -242,14 +242,14 @@ func TestNew(t *testing.T) {
 		}
 	})
 
-	// Verify each of the four subcommands is reachable
+	// Verify each of the five subcommands is reachable
 	t.Run("Subcommands", func(t *testing.T) {
 		attached := map[string]bool{}
 		for _, sub := range New(appcontext.New()).Commands() {
 			attached[sub.Name()] = true
 		}
 
-		for _, name := range []string{"new", "rename", "priority", "delete"} {
+		for _, name := range []string{"new", "rename", "priority", "tone", "delete"} {
 			if !attached[name] {
 				t.Errorf("the %s subcommand is not attached", name)
 			}

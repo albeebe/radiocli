@@ -348,6 +348,16 @@ radiocli channels priority "POLICE" "DISPATCH"                   (writes)
 radiocli channels priority "POLICE" "DISPATCH" on                (writes)
 ```
 
+A channel can be set to open only for one tone, which keeps out everybody else on
+a shared frequency. The wrong tone silences it, and `all` undoes it:
+
+```
+radiocli channels tone "POLICE" "DISPATCH"                       # the tone it has now
+radiocli channels tone "POLICE" "DISPATCH" "CTCSS 100.0"         (writes)
+radiocli channels tone "POLICE" "DISPATCH" "DCS 023" --lock-out  (writes)
+radiocli channels tone "POLICE" "DISPATCH" all                   (writes)
+```
+
 **Rename rather than delete and recreate.** A channel keeps its frequency and
 its per-channel settings through a rename, and loses all of them if it is made
 again from scratch.

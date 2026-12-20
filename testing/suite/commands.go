@@ -54,6 +54,7 @@ var All = [][]string{
 	{"channels", "new"},
 	{"channels", "priority"},
 	{"channels", "rename"},
+	{"channels", "tone"},
 	{"clock"},
 	{"clock", "set"},
 	{"clock", "sync"},
