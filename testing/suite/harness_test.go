@@ -100,6 +100,11 @@ var harness struct {
 	// before is what the scanner held when the run started, so the run can put
 	// it back.
 	before state
+
+	// noGPS means the scanner's top menu has no GPS entry. Tests that drive
+	// the receiver skip. Set when the baseline is read, so it is only known
+	// on a run allowed to write.
+	noGPS bool
 }
 
 // TestMain builds the tool, finds a scanner, remembers what it was doing, and
@@ -583,6 +588,17 @@ func needWrites(t *testing.T) {
 	needScanner(t)
 	if !*writes {
 		t.Skip("this test changes the scanner, and -writes=false was passed")
+	}
+}
+
+// needGPS skips a test that drives the receiver when this scanner has no GPS
+// menu. An SDS100 without the optional receiver is built that way. The
+// position can still be read and set; only the receiver cannot.
+func needGPS(t *testing.T) {
+	t.Helper()
+	needScanner(t)
+	if harness.noGPS {
+		t.Skip("this scanner has no GPS menu")
 	}
 }
 

@@ -165,6 +165,11 @@ The order matters and is deliberate. The GPS goes back first, because it
 decides who owns the position: with the receiver in charge there is no point
 writing one, since it is overwritten within a minute or two of the next fix.
 
+**A scanner with no GPS menu is still tested.** An SDS100 without the optional
+receiver has no GPS entry in its top menu. The suite reads the position with
+`location` instead, does not try to switch a receiver that is not there, and
+skips the tests that drive one. The position is still put back.
+
 **The suite works in entries it creates itself.** It builds a favorites list
 called `RADIOCLI TEST`, with a system, a department and two channels inside
 it, and every test that needs something to look at, walk to, rename, or delete

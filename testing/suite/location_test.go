@@ -82,6 +82,7 @@ func TestLocation(t *testing.T) {
 // not get one in that time.
 func TestLocationCurrent(t *testing.T) {
 	needWrites(t)
+	needGPS(t)
 
 	before := readGPS(t)
 	res := run(t, "-o", "json", "location", "current", "--timeout", "1s")
@@ -263,6 +264,7 @@ func TestLocationSet_Position(t *testing.T) {
 // is arrives afterwards on its own schedule.
 func TestLocationGPS(t *testing.T) {
 	needWrites(t)
+	needGPS(t)
 	keepScannedLists(t)
 
 	// Whatever the setting was, it goes back that way. This is the only test

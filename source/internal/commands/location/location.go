@@ -949,9 +949,16 @@ func toGPSEntry(ctx context.Context, client *device.Scanner, entry string) error
 		return fmt.Errorf("opening the top menu: %w", err)
 	}
 	if err := menus.Select(ctx, client, gpsMenu); err != nil {
+		// The top menu is open. An SDS100 with no GPS receiver has no such
+		// entry, and returning here used to leave the scanner sitting in that
+		// menu, where the next command is refused. Back out first. The error
+		// that names the missing entry is the one to report; failing to leave
+		// is said by the next command.
+		_, _ = menus.Leave(ctx, client)
 		return fmt.Errorf("looking for %q in the top menu: %w", gpsMenu, err)
 	}
 	if err := menus.Select(ctx, client, entry); err != nil {
+		_, _ = menus.Leave(ctx, client)
 		return fmt.Errorf("looking for %q: %w", entry, err)
 	}
 	return nil

@@ -553,6 +553,7 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: range <n> is out of range: want 1 to 50 whole miles` | `--range` was outside the accepted bounds. | Choose a whole number of miles between `1` and `50`. |
 | `error: the scanner does not hold zip code <zip>: it answered "Out of Range"` | The scanner refused the zip. | Check the zip exists in the scanner's database. |
 | `error: looking for "Set Your Location" in the top menu: <detail>` | The menu is not laid out as expected, which a firmware change could cause. | Run [`screen`](screen.md) with the top menu open to see what it holds. |
+| `error: looking for "GPS" in the top menu: <detail>` | The top menu has no GPS entry. An SDS100 without the optional GPS receiver is built that way. The scanner is returned to scanning. | Set a position with [`location set`](#location-set). There is no receiver to switch on. |
 | `error: the position was set to <zip>, but its range was not: <detail>` | The zip took, the range did not. | Run `radiocli location` to see where the scanner is, and set the range again. |
 | `error: the scanner still shows "<value>" for "Set GPS Function": it was not set to "<value>"` | The GPS setting did not change. | Run [`screen`](screen.md) with that menu open to see what it holds. |
 | `error: the GPS did not find its position within <duration>: it can take several minutes, and longer indoors` | `current` ran out of time. The scanner was put back as it was. | Move the scanner near a window or outdoors, or pass a longer `--timeout`. |
