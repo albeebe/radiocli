@@ -449,8 +449,8 @@ the same audio is perfect:
 
 ```
 The speakers ran dry 3 time(s), and played silence until the audio caught up.
-Once per transmission is expected, since the audio stops between them. Many
-more than that is what choppy playback sounds like.
+That is what choppy playback sounds like. Raise --buffer, which is how much
+audio stands in front of them.
 ```
 
 ```
@@ -458,10 +458,9 @@ more than that is what choppy playback sounds like.
 This computer is struggling to keep up, or the sound output is.
 ```
 
-Running dry once per transmission is the buffer working rather than failing:
-the audio stops between transmissions, so the cushion in front of the speakers
-empties and has to be built again. Dropped audio should not happen at all, since
-what arrives in real time is played in real time.
+Neither line appears after a run that kept up, with or without `--squelch`. Each
+time the speakers run dry is a gap in what you heard. Dropped audio is audio you
+did not hear at all.
 
 ## Errors
 

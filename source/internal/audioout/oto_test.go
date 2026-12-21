@@ -23,13 +23,18 @@ type fakeOtoPlayer struct {
 	closeErr error // What Close answers with
 	closes   int   // How many times Close was called
 	plays    int   // How many times Play was called
+	buffer   int   // What SetBufferSize was last given
+	atPlay   int   // What buffer was when Play was called
 }
 
 // Close counts the teardown rather than doing one.
 func (f *fakeOtoPlayer) Close() error { f.closes++; return f.closeErr }
 
 // Play counts the start rather than doing one.
-func (f *fakeOtoPlayer) Play() { f.plays++ }
+func (f *fakeOtoPlayer) Play() { f.plays++; f.atPlay = f.buffer }
+
+// SetBufferSize keeps what it was given.
+func (f *fakeOtoPlayer) SetBufferSize(bytes int) { f.buffer = bytes }
 
 // useStartOto points openOto at a fake for the length of one test.
 //
@@ -138,8 +143,8 @@ func Test_fillReaderRead(t *testing.T) {
 //
 // Test cases:
 //   - ReportsAFailureToOpen: the library's own failure is passed on
-//   - StartsPlaying: the player is started, reads from the ring, and asks the
-//     device for the cushion openOto worked out
+//   - StartsPlaying: the player is started, reads from the ring, and asks both
+//     the device and the player for the cushion openOto worked out
 func Test_openOto(t *testing.T) {
 	// Verify that a machine with no audio at all reports it rather than
 	// returning a playback that will never play.
@@ -183,6 +188,12 @@ func Test_openOto(t *testing.T) {
 		}
 		if want := 20 * otoPeriods * time.Millisecond; gotBuffer != want {
 			t.Errorf("the device was asked to hold %s, want %s", gotBuffer, want)
+		}
+
+		// The library's own default is half a second, which the ring cannot fill
+		// and which plays everything that much later.
+		if want := otoPeriods * FrameBytes; f.atPlay != want {
+			t.Errorf("the player read %d bytes at a time when it started, want %d", f.atPlay, want)
 		}
 
 		// The reader has to reach the fill function, or the speakers play

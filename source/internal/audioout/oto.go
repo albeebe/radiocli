@@ -86,6 +86,10 @@ type otoPlayer interface {
 
 	// Play starts the player pulling audio from the reader it was made with.
 	Play()
+
+	// SetBufferSize sets how many bytes the player reads at a time and tries to
+	// keep in hand, which is apart from what the device itself holds.
+	SetBufferSize(bytes int)
 }
 
 // otoPlayback is one open sound output built on oto, playing until it is
@@ -155,10 +159,18 @@ func (r fillReader) Read(p []byte) (int, error) {
 //   - output holding the running player
 //   - error if the audio system cannot be opened
 func openOto(periodMS int, fill func(out []byte)) (output, error) {
-	p, err := startOto(time.Duration(periodMS*otoPeriods)*time.Millisecond, fillReader{fill: fill})
+	periodMS *= otoPeriods
+	p, err := startOto(time.Duration(periodMS)*time.Millisecond, fillReader{fill: fill})
 	if err != nil {
 		return nil, fmt.Errorf("opening the speakers: %w", err)
 	}
+
+	// The player has a buffer of its own in front of the device's, and left
+	// alone it is half a second, read in one go. That is more than the ring has
+	// when it starts, so every run began by running dry, and everything after
+	// played half a second late whatever --buffer said. It has to be set before
+	// Play, which fills it.
+	p.SetBufferSize(periodMS * FrameBytes / FrameMS)
 
 	p.Play()
 	return &otoPlayback{player: p}, nil

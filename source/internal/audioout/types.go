@@ -77,15 +77,16 @@ const (
 	// oto does not do that, so this came down, and where it landed was measured
 	// against live traffic rather than argued about. Four minutes on a police
 	// channel at each of three settings ran the speakers dry exactly once each,
-	// on the first reading, which is the ring filling before any audio has
-	// arrived. What separates them is what is left over: two frames is the
+	// at the start, which was the library reading half a second at a time and
+	// not the cushion: see openOto, which stops it. What separates them is what is left over: two frames is the
 	// floor the ring allows and has nothing behind it, while four leaves room
 	// for a machine busier than the one this was measured on.
 	//
 	// Going lower buys less than the number suggests. The ring settles wherever
 	// the device's own pulling leaves it rather than at what was asked for,
 	// which was 50 ms at both four frames and six, so most of what this changes
-	// is the device buffer underneath. Two frames measured about 80 ms from
+	// is the device buffer underneath. These were taken before openOto set the
+	// player's own buffer, and do not count what stood in it. Two frames measured about 80 ms from
 	// radio to speaker against four frames' 90 ms: ten milliseconds, for the
 	// whole of the margin.
 	//
