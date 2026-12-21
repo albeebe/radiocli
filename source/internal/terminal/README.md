@@ -1,7 +1,7 @@
 # terminal
 
 ## What this does?
-Says whether a person typed the current command at a terminal and is there to answer a question, and how wide that terminal is.
+Says whether a person typed the current command at a terminal and is there to answer a question, asks it, and says how wide that terminal is.
 
 ## Why we use it?
 The tool is driven by scripts and AI agents as much as by people, and a question printed in front of either one stops it dead. The usual check, whether the streams are a terminal, is not enough: a script started from a terminal hands that terminal to everything it runs, so a command in the middle of it passes every such check. This package looks at job control instead. An interactive shell gives each typed command a process group of its own and puts that group in the foreground, while a script's commands stay in the script's group. That one difference separates a person from a script on the same screen.
@@ -11,7 +11,8 @@ The answer is always no on Windows, which has nothing equivalent. Asking nobody 
 ## How we use it?
 ```go
 if terminal.Typed(app.Stdin, app.Stdout, app.Stderr) {
-	// Somebody is there. It is safe to ask them something.
+	// Somebody is there. It is safe to ask them something, for as long as it takes.
+	answer, err := terminal.Ask(ctx, app.Stdin, app.Stderr, "Which one? ", 0)
 }
 
 // 0 when the stream is not a terminal, which is the cue to draw nothing.

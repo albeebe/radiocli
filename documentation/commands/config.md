@@ -50,7 +50,7 @@ One of exactly five settings. Any other name is refused and nothing is written.
 
 | Name | Values | Default | What it does |
 | ---- | ------ | ------- | ------------ |
-| `audio-input` | any text; a name listed by [`audio`](audio.md) | empty | The sound input the scanner's audio arrives on. When it is set and no daemon is running, `audio listen` starts one with it. The name is not checked when it is set. |
+| `audio-input` | any text; a name listed by [`audio`](audio.md) | empty | The sound input the scanner's audio arrives on. When it is set and no daemon is running, `audio listen` starts one with it. [`audio listen`](audio.md) also writes it, when it asks a person at a terminal which input to use. The name is not checked when it is set. |
 | `output` | `text` or `json` | `text` | How results are rendered. |
 | `pace` | `slow`, `medium`, `fast` or `turbo` | `turbo` | How quickly keys are sent to the scanner. |
 | `update-check` | `true` or `false` | `true` | Whether a newer release is looked for once a day and offered before a command. Only ever happens for a person typing at a terminal; see [update](update.md#the-daily-offer). |

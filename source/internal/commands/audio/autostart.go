@@ -49,7 +49,7 @@ func buildDaemonCommand(app *appcontext.App, channel string) (*exec.Cmd, error) 
 }
 
 // openOrStart opens the audio to listen to, starting a daemon first when there
-// is none and a sound input is remembered to start one with.
+// is none.
 //
 // Parameters:
 //   - ctx: context that ends the audio, and any wait for a daemon, when it is
@@ -64,9 +64,6 @@ func buildDaemonCommand(app *appcontext.App, channel string) (*exec.Cmd, error) 
 //   - a function releasing the audio and any daemon started for it, nil when
 //     there is an error
 //   - error if the audio cannot be reached and no daemon could be started
-//
-// Errors:
-//   - broker.ErrNoDaemon: when there is no daemon and no sound input remembered
 func openOrStart(ctx context.Context, app *appcontext.App, input, channel string) (
 	<-chan audiofeed.Frame, string, func(), error) {
 
@@ -77,10 +74,8 @@ func openOrStart(ctx context.Context, app *appcontext.App, input, channel string
 	if !errors.Is(err, broker.ErrNoDaemon) {
 		return nil, "", nil, err
 	}
-	if app.Config.AudioInput == "" {
-		return nil, "", nil, fmt.Errorf("%w.\n"+
-			"Or remember the sound input, and \"audio listen\" starts a daemon itself:\n"+
-			"  radiocli config set audio-input \"<sound input>\"", err)
+	if err := chooseInput(ctx, app); err != nil {
+		return nil, "", nil, err
 	}
 
 	d, err := startDaemon(ctx, app, channel)
@@ -91,8 +86,8 @@ func openOrStart(ctx context.Context, app *appcontext.App, input, channel string
 	frames, _, source, closeAudio, err = openAudio(ctx, app, "", channel, false)
 	if err != nil {
 		d.stop()
-		// The daemon comes up without audio when the input is not attached, and
-		// says so only in its own output, so that is where the reason is.
+		// The daemon comes up without audio when the input has gone since it was
+		// checked, and says so only in its own output.
 		return nil, "", nil, fmt.Errorf("%w\nThe daemon started for this said:\n%s", err, d.said())
 	}
 

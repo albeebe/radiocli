@@ -45,7 +45,16 @@ func listenerApp(t *testing.T) *appcontext.App {
 	daemonPollInterval = 5 * time.Millisecond
 	daemonStopTimeout = 10 * time.Second
 
+	resolve, typed := resolveSource, typedByPerson
+	t.Cleanup(func() { resolveSource, typedByPerson = resolve, typed })
+	resolveSource = func(name string) (string, error) { return name, nil }
+	typedByPerson = func(io.Reader, ...io.Writer) bool { return false }
+
 	app, _, _ := recorderApp()
+	app.Config.Path = filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(app.Config.Path, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	app.Config.Device = "/dev/example-autostart"
 	app.Config.AudioInput = "Cubilux CB5 Line In"
 	return app
@@ -124,7 +133,10 @@ func Test_buildDaemonCommand(t *testing.T) {
 
 	// Verify that the daemon is told everything this command knows.
 	t.Run("Named", func(t *testing.T) {
-		cmd, err := buildDaemonCommand(listenerApp(t), "left")
+		app := listenerApp(t)
+		app.Config.Path = ""
+
+		cmd, err := buildDaemonCommand(app, "left")
 		if err != nil {
 			t.Fatalf("building the command: %v", err)
 		}
@@ -165,7 +177,7 @@ func Test_buildDaemonCommand(t *testing.T) {
 //
 // Test cases:
 //   - AlreadyRunning: a daemon that is there is used and none is started
-//   - NothingRemembered: the advice names the setting
+//   - NothingChosen: no daemon is started without an input to give it
 //   - InputFails: a failure that is not a missing daemon starts nothing
 //   - CannotStart: a daemon that will not start is reported
 //   - Starts: a daemon is started, listened to, and let go of
@@ -188,15 +200,16 @@ func Test_openOrStart(t *testing.T) {
 		done()
 	})
 
-	// Verify that somebody with nothing remembered is told how to fix that.
-	t.Run("NothingRemembered", func(t *testing.T) {
+	// Verify that not settling on an input ends it there.
+	t.Run("NothingChosen", func(t *testing.T) {
 		app := listenerApp(t)
 		app.Config.AudioInput = ""
+		fakeSources(t, nil, errors.New("no audio system"))
 		stubDaemon(t, refuse)
 
 		_, _, _, err := openOrStart(context.Background(), app, "", audiofeed.ChannelAuto)
-		if !errors.Is(err, broker.ErrNoDaemon) || !strings.Contains(err.Error(), "config set audio-input") {
-			t.Errorf("opening gave %v, want no daemon and the setting named", err)
+		if err == nil || !strings.Contains(err.Error(), "no audio system") {
+			t.Errorf("opening gave %v, want the failure to choose", err)
 		}
 	})
 

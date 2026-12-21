@@ -121,10 +121,6 @@ var errDevBuild = errors.New(
 		"would overwrite whatever it was built to test. Pass --force to install the\n" +
 		"release over it anyway.")
 
-// errNoAnswer is returned when a question went unanswered, because the time ran
-// out or the input ended.
-var errNoAnswer = errors.New("nobody answered")
-
 // errNotWritable is returned when the program cannot write to the directory it
 // is installed in. It is a sentinel so the message can be wrapped with the
 // directory while callers still match on the cause.

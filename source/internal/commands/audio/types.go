@@ -17,6 +17,7 @@ import (
 	"github.com/albeebe/radiocli/internal/audioout"
 	"github.com/albeebe/radiocli/internal/device"
 	"github.com/albeebe/radiocli/internal/recordings"
+	"github.com/albeebe/radiocli/internal/terminal"
 )
 
 // The two numbers that decide whether a recording was overloaded on the way in.
@@ -213,12 +214,20 @@ var openPlayer = func(buffer time.Duration) (player, error) {
 // serves every caller.
 var silence = make([]byte, 4*audiofeed.FrameBytes)
 
+// resolveSource checks that one attached sound input has a name. It is a var so
+// tests can answer without a real sound card.
+var resolveSource = audioin.Resolve
+
 // startCapture opens the sound card and begins publishing frames into out. It
 // is a var so tests can substitute a fake and never open a real sound card,
 // which on macOS is what raises the microphone permission prompt.
 var startCapture = func(opts audiofeed.Options, out audiofeed.Publisher) (capture, error) {
 	return audiofeed.Start(opts, out)
 }
+
+// typedByPerson reports whether somebody typed this command at a terminal. It
+// is a var so tests can answer without one.
+var typedByPerson = terminal.Typed
 
 // capture is the part of an open sound card that outputDirect uses: it says
 // what it is recording from, and it can be closed. It is an interface rather

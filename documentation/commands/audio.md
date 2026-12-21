@@ -258,9 +258,18 @@ $ radiocli audio record ~/scanner-recordings    # in one terminal
 $ radiocli audio listen                         # in another, at the same time
 ```
 
-To have `audio listen` start the daemon itself, name the sound input once with
-[`config set audio-input`](config.md). When no daemon is running for the scanner,
-`audio listen` then starts one in the background. When `audio listen` ends, that
+When no daemon is running for the scanner, `audio listen` starts one in the
+background, with the sound input named by the `audio-input` setting. When that
+setting is empty, or names an input that is not attached, and you typed the
+command at a terminal, it lists the sound inputs and asks which one the scanner
+is plugged into. The answer is written to the `audio-input` setting in the config
+file, so it is not asked again while that input is attached. Change it with
+[`config set audio-input`](config.md). A script, an AI agent and any command
+with redirected input or output is never asked: it fails with the list of names,
+and has to run `config set audio-input` first. On Windows nobody is asked, for
+the same reason: there is no telling a person from a script there.
+
+When `audio listen` ends, that
 daemon stops too, unless another command is connected to it, and then it stops
 when that command finishes. A daemon that was already running is used as it is
 and left running. While the daemon runs it holds the scanner, so other commands
@@ -395,12 +404,17 @@ $ radiocli audio record ~/scanner-recordings &
 $ radiocli audio listen
 ```
 
-Listening with no daemon running, after naming the sound input once:
+Listening for the first time, with no daemon running:
 
 ```
-$ radiocli config set audio-input "Cubilux CB5 Line In"
-audio-input: Cubilux CB5 Line In
 $ radiocli audio listen
+Which sound input is the scanner plugged into?
+  1. Cubilux CB5 Line In
+  2. MacBook Pro Microphone
+  3. Microsoft Teams Audio
+Choose 1-3: 1
+Remembered. To change it, run "radiocli config set audio-input".
+
 Starting a daemon to hold "Cubilux CB5 Line In". It stops when nothing is using it.
 Playing everything the input carries from "Cubilux CB5 Line In" on this computer's speakers. Press Ctrl-C to stop.
 ```
@@ -454,10 +468,14 @@ what arrives in real time is played in real time.
 | Error | Meaning | Fix |
 | ----- | ------- | --- |
 | `error: no scanner named, and more than one is attached: ...` | Neither a scanner nor a sound input was given, and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed, or `--input` to open an input directly. |
-| `error: no radiocli daemon is running for this scanner. ...` | Nothing is holding this scanner's sound input, and the `audio-input` setting is empty. | Name the input with [`config set audio-input`](config.md), start a daemon with `--audio`, or pass `--input` to open one directly. |
+| `error: no sound input has been chosen: name the one the scanner is plugged into with` followed by the command and the sound inputs | No daemon is running, the `audio-input` setting is empty, and there was nobody to ask. | Run [`config set audio-input`](config.md) with one of the names listed. |
+| `error: the sound input "..." is not attached: name the one the scanner is plugged into with` followed by the command and the sound inputs | The input named by `audio-input` is not attached, and there was nobody to ask. | Connect it, or run [`config set audio-input`](config.md) with one of the names listed. |
+| `error: no sound input has been chosen, and this computer has none to choose from: connect a sound card or an audio interface` | No sound input is attached. When `audio-input` is set, the message begins `the sound input "..." is not attached` instead. | Connect one. |
+| `error: more than one sound input by that name: "..."` | Two attached inputs share the name, so it cannot say which was meant. | Disconnect one of them. |
+| `error: choosing a sound input: nobody answered` | The input ended before a number was typed. | Run it again and type a number. |
 | `error: the daemon started for this stopped at once:` followed by what it said | A daemon was started and could not run. Another command using the scanner is one cause. | Fix what the daemon's message names, then run it again. |
 | `error: the daemon started for this did not answer within 10s:` followed by what it said | A daemon was started, never became ready, and was ended. | Check the scanner with [`status`](status.md), then run it again. |
-| `error: this daemon is not holding a sound input, ...` | The daemon has no sound input. When `The daemon started for this said:` follows, `audio-input` names an input that is not attached. | Stop the daemon and start it again with `--audio`, or correct `audio-input` with a name from `radiocli audio`. |
+| `error: this daemon is not holding a sound input, ...` | The daemon has no sound input. When `The daemon started for this said:` follows, the input was disconnected as the daemon started. | Stop the daemon and start it again with `--audio`, or connect the input and run this again. |
 | `error: no sound input by that name: "..."` | `--input`, or the daemon's `--audio`, named something not attached. | Run `radiocli audio` to see the names. |
 | `error: "audio listen" runs until it is stopped, so it cannot be run inside a daemon` | The command was sent to a daemon to run, rather than run in a terminal. | Run it in a terminal of its own. A daemon lends a command its output for the length of the command, which only works because commands end. |
 | `error: a hang of ... is not a length of quiet to wait for` | `--hang` was zero or negative. | Pass a positive duration, such as `2s`. |

@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -66,9 +65,9 @@ func Offer(ctx context.Context, app *appcontext.App, command string) error {
 
 	out := terminal.Unwrap(app.Stderr)
 	fmt.Fprintf(out, "radiocli %s is available. You have %s.\n", tag, buildinfo.Version)
-	answer, err := ask(ctx, app.Stdin, out, "Install it now? [y/N] ", answerTimeout)
+	answer, err := terminal.Ask(ctx, app.Stdin, out, "Install it now? [y/N] ", answerTimeout)
 	switch {
-	case errors.Is(err, errNoAnswer):
+	case errors.Is(err, terminal.ErrNoAnswer):
 		fmt.Fprintf(out, "No answer, so carrying on with %s.\n\n", buildinfo.Version)
 		return nil
 	case err != nil:
@@ -99,8 +98,8 @@ func Offer(ctx context.Context, app *appcontext.App, command string) error {
 	}
 
 	original := commandLine(append([]string{"radiocli"}, os.Args[1:]...))
-	answer, err = ask(ctx, app.Stdin, out, fmt.Sprintf("\nContinue with \"%s\"? [Y/n] ", original), 0)
-	if errors.Is(err, errNoAnswer) || err == nil && !agreed(answer, true) {
+	answer, err = terminal.Ask(ctx, app.Stdin, out, fmt.Sprintf("\nContinue with \"%s\"? [Y/n] ", original), 0)
+	if errors.Is(err, terminal.ErrNoAnswer) || err == nil && !agreed(answer, true) {
 		return appcontext.ErrDeclined
 	}
 	if err != nil {
@@ -133,59 +132,6 @@ func agreed(answer string, fallback bool) bool {
 		return true
 	}
 	return false
-}
-
-// ask prints a question and waits for a line.
-//
-// When nobody answers, the read is left behind rather than stopped, because a
-// blocked read of a terminal cannot be. It can swallow one line typed later.
-// No command this runs in front of reads the terminal.
-//
-// Parameters:
-//   - ctx: cancelled by Ctrl-C
-//   - in: where the answer is typed
-//   - out: where the question is printed
-//   - question: the question, with a space after it
-//   - limit: how long to wait, or 0 to wait as long as it takes
-//
-// Returns:
-//   - the line, without its ending
-//   - error if there was no line
-//
-// Errors:
-//   - errNoAnswer when the time ran out or the input ended
-func ask(ctx context.Context, in io.Reader, out io.Writer, question string, limit time.Duration) (string, error) {
-	fmt.Fprint(out, question)
-
-	type reply struct {
-		line string
-		err  error
-	}
-	replies := make(chan reply, 1)
-	go func() {
-		line, err := readLine(in)
-		replies <- reply{line, err}
-	}()
-
-	var expired <-chan time.Time
-	if limit > 0 {
-		expired = time.After(limit)
-	}
-
-	select {
-	case r := <-replies:
-		if r.err != nil {
-			fmt.Fprintln(out)
-			return "", errNoAnswer
-		}
-		return r.line, nil
-	case <-expired:
-		fmt.Fprintln(out)
-		return "", errNoAnswer
-	case <-ctx.Done():
-		fmt.Fprintln(out)
-		return "", ctx.Err()
-	}
 }
 
 // commandLine writes an argument list the way somebody would type it.
@@ -274,35 +220,6 @@ func newer(ctx context.Context) (string, bool) {
 		}
 	}
 	return rel.TagName, true
-}
-
-// readLine reads up to the end of a line and nothing past it.
-//
-// It reads a byte at a time because whatever follows is not this program's to
-// take: after an update the process is replaced, and anything held in a buffer
-// would go with it.
-//
-// Parameters:
-//   - in: what to read
-//
-// Returns:
-//   - the line, without its ending
-//   - error if the input ended first
-func readLine(in io.Reader) (string, error) {
-	var line []byte
-	b := make([]byte, 1)
-	for {
-		n, err := in.Read(b)
-		if n > 0 {
-			if b[0] == '\n' {
-				return strings.TrimSuffix(string(line), "\r"), nil
-			}
-			line = append(line, b[0])
-		}
-		if err != nil {
-			return "", err
-		}
-	}
 }
 
 // updater works out the command that installs the update.

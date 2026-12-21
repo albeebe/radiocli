@@ -530,34 +530,6 @@ func Test_newer(t *testing.T) {
 	})
 }
 
-// Test_readLine tests reading one line.
-//
-// Coverage: 100% (2 test cases covering all branches)
-//
-// Test cases:
-//   - Stops: nothing past the line is taken, whichever ending it has
-//   - Ends: input that stops first is an error
-func Test_readLine(t *testing.T) {
-	// Verify that what follows is left for whoever reads next
-	t.Run("Stops", func(t *testing.T) {
-		in := strings.NewReader("y\r\nrest")
-		line, err := readLine(in)
-		if err != nil || line != "y" {
-			t.Errorf("expected y, got: %q, %v", line, err)
-		}
-		if rest, _ := io.ReadAll(in); string(rest) != "rest" {
-			t.Errorf("expected the rest untouched, got: %q", rest)
-		}
-	})
-
-	// Verify that Ctrl-D is not an answer
-	t.Run("Ends", func(t *testing.T) {
-		if line, err := readLine(strings.NewReader("y")); err == nil {
-			t.Errorf("expected an error, got: %q", line)
-		}
-	})
-}
-
 // Test_runProgram tests running a real program.
 //
 // Coverage: 100% (1 test case covering all branches)

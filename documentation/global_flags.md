@@ -56,7 +56,7 @@ The file is JSON with these keys. All are optional.
 | `output` | string | Same as `--output`. Accepts exactly `text` or `json`. |
 | `pace` | string | Same as `--pace`. Accepts exactly `slow`, `medium`, `fast` or `turbo`. |
 | `update-check` | boolean | Whether a newer release is looked for once a day and offered before a command. `true` when absent. Has no flag; see [update](commands/update.md#the-daily-offer). |
-| `audio-input` | string | The sound input the scanner's audio arrives on, which `audio listen` starts a daemon with when none is running. Empty when absent. Has no flag; see [config](commands/config.md). |
+| `audio-input` | string | The sound input the scanner's audio arrives on, which `audio listen` starts a daemon with when none is running. `audio listen` asks a person at a terminal for it and writes it. Empty when absent. Has no flag; see [config](commands/config.md). |
 | `macros` | array of object | The macros a front end offers as buttons. Absent until one is created, changed or deleted; see below. |
 
 Each entry of `macros` is an object with these keys:
@@ -276,8 +276,8 @@ one scanner and runs other invocations' commands on it, so a second command
 takes its turn rather than being told the port is busy. Commands still run one
 at a time, because the scanner still answers one at a time.
 
-Only [`audio listen`](commands/audio.md) starts it for you, and only when the
-`audio-input` setting is set. Any other command looks for one after being refused,
+Only [`audio listen`](commands/audio.md) starts it for you. Any
+other command looks for one after being refused,
 so a script written against the refusal above behaves exactly as it always did
 until you choose to run a daemon.
 

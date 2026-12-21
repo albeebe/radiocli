@@ -46,12 +46,10 @@ func New(app *appcontext.App) *cobra.Command {
 			"one after that. Commands still run one at a time, because the scanner answers\n" +
 			"one at a time; what changes is that being second means waiting rather than\n" +
 			"failing.\n\n" +
-			"Only \"audio listen\" starts one for you, and only when a sound input is\n" +
-			"remembered with \"radiocli config set audio-input\". Every other command\n" +
-			"looks for a daemon only after being refused the scanner, and behaves exactly\n" +
-			"as it always did when there is none, so sharing is something you switch on\n" +
-			"rather than something that happens to a script that was relying on being\n" +
-			"refused.\n\n" +
+			"Only \"audio listen\" starts one for you. Every other command looks for a\n" +
+			"daemon only after being refused the scanner, and behaves exactly as it\n" +
+			"always did when there is none, so sharing is something you switch on rather\n" +
+			"than something that happens to a script that was relying on being refused.\n\n" +
 			"Given --audio it also holds a sound input, for the same reason and to the\n" +
 			"same end: the scanner's audio arrives on a cable rather than over USB, and\n" +
 			"one program reading that input can serve as many listeners as ask for it.",

@@ -18,8 +18,7 @@ names another, keeps it, and answers commands from other invocations over a
 socket. Commands still run one at a time, because the scanner still answers one
 at a time. What changes is that being second means waiting rather than failing.
 
-**Only [`audio listen`](audio.md) starts this for you**, and only when the
-`audio-input` setting names a sound input; [`config set`](config.md) writes it.
+**Only [`audio listen`](audio.md) starts this for you**, when none is running.
 A daemon started that way stops once the `audio listen` that started it has
 ended and nothing else is connected. Every other command looks for a daemon only
 after being refused the scanner, and behaves exactly as it always did when there

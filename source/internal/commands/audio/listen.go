@@ -40,9 +40,11 @@ func newListen(app *appcontext.App) *cobra.Command {
 			"of the first word is lost.\n\n" +
 			"The audio comes from a daemon, which is what lets this run while something\n" +
 			"else is recording the same radio: a sound input can only be open once, and\n" +
-			"sharing it is the daemon's whole job. Name the input once with \"radiocli\n" +
-			"config set audio-input\" and a daemon is started when none is running. It\n" +
-			"stops when this does, unless something else is using it by then.\n\n" +
+			"sharing it is the daemon's whole job. When none is running, this starts one,\n" +
+			"which stops when this does unless something else is using it by then. The\n" +
+			"first time, it asks which input the scanner is plugged into and remembers\n" +
+			"the answer. A script is never asked, and has to name the input beforehand\n" +
+			"with \"radiocli config set audio-input\".\n\n" +
 			"--input opens a sound input directly instead, which is for checking a cable,\n" +
 			"and nothing else can listen while it does.\n\n" +
 			"Run \"radiocli audio\" to see what this computer can record from and play on.",
@@ -291,7 +293,7 @@ func runListen(ctx context.Context, app *appcontext.App, opts listenOptions) err
 	// are already the ones being played.
 	frames, source, closeAudio, err := openOrStart(ctx, app, opts.input, channel)
 	if err != nil {
-		// Stopped while a daemon was still coming up, which is as ordinary a
+		// Stopped at the question, or while a daemon was coming up, which is as ordinary a
 		// way to finish as being stopped later.
 		if ctx.Err() != nil {
 			return nil
