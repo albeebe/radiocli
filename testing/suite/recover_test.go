@@ -41,6 +41,7 @@ type journal struct {
 	Longitude float64         `json:"longitude"`
 	Miles     float64         `json:"miles"`
 	GPS       bool            `json:"gps"`
+	NoGPS     bool            `json:"noGps,omitempty"`
 	Lists     map[string]bool `json:"lists"`
 }
 
@@ -80,6 +81,7 @@ func writeJournal(s state) {
 		Longitude: s.longitude,
 		Miles:     s.miles,
 		GPS:       s.gps,
+		NoGPS:     s.noGPS,
 		Lists:     s.lists,
 	})
 	if err != nil {
@@ -119,6 +121,7 @@ func readJournal() (state, bool) {
 		longitude: j.Longitude,
 		miles:     j.Miles,
 		gps:       j.GPS,
+		noGPS:     j.NoGPS,
 		lists:     j.Lists,
 	}, true
 }

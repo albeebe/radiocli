@@ -26,6 +26,12 @@ type state struct {
 	// charge, it owns the position and writing one would be overwritten.
 	gps bool
 
+	// noGPS means the top menu has no GPS entry, which is an SDS100 without
+	// the optional receiver. The position can still be read and written. The
+	// receiver cannot, and a restore must not go looking for a menu that is
+	// not there.
+	noGPS bool
+
 	// lists is the index of every favorites list the scanner held. Nothing
 	// but this suite creates a list while it runs, so anything carrying an
 	// index that is not in here at the end was made by a test.
@@ -39,9 +45,12 @@ func (s state) String() string {
 	if s.miles > 0 {
 		where += fmt.Sprintf(" within %.0f miles", s.miles)
 	}
-	if s.gps {
+	switch {
+	case s.noGPS:
+		where += ", no GPS menu"
+	case s.gps:
 		where += ", GPS on"
-	} else {
+	default:
 		where += ", GPS off"
 	}
 
@@ -89,12 +98,37 @@ func readState() (state, error) {
 		Range     float64 `json:"range"`
 	}
 	if err := readJSON(&gps, "location", "gps", "--status"); err != nil {
-		return s, err
+		if !missingGPSMenu(err) {
+			return s, err
+		}
+
+		// No receiver. The position the scanner is scanning around is still
+		// readable, and it is still what a later restore has to put back.
+		log.Printf("this scanner has no GPS menu, so the receiver will not be touched: %v", err)
+		harness.noGPS = true
+		s.noGPS = true
+
+		var where struct {
+			Latitude  float64 `json:"latitude"`
+			Longitude float64 `json:"longitude"`
+			Range     float64 `json:"range"`
+		}
+		if err := readJSON(&where, "location"); err != nil {
+			return s, err
+		}
+		s.latitude, s.longitude, s.miles = where.Latitude, where.Longitude, where.Range
+		return s, nil
 	}
 	s.gps = gps.GPS
 	s.latitude, s.longitude, s.miles = gps.Latitude, gps.Longitude, gps.Range
 
 	return s, nil
+}
+
+// missingGPSMenu reports that the failure is a top menu with no GPS entry,
+// rather than a scanner that would not answer.
+func missingGPSMenu(err error) bool {
+	return strings.Contains(err.Error(), `looking for "GPS" in the top menu`)
 }
 
 // readJSON runs a reading command and decodes it, for the callers that have no
@@ -182,7 +216,9 @@ func restoreWith(before state, clean bool) {
 // position written directly, with the GPS switched off, leaves the scanner in
 // the same state a zip would have.
 func restoreLocation(before, now state) {
-	if before.gps != now.gps {
+	// A radio with no GPS menu cannot be put back to a setting it does not
+	// have. The position below is still restored.
+	if !before.noGPS && before.gps != now.gps {
 		args := []string{"location", "gps"}
 		if !before.gps {
 			args = append(args, "--off")
