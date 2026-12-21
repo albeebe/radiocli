@@ -5,6 +5,9 @@
 package audio
 
 import (
+	"io"
+	"os"
+	"os/exec"
 	"time"
 
 	"github.com/albeebe/radiocli/internal/appcontext"
@@ -168,6 +171,27 @@ var listSinks = audioout.Sinks
 // listSources lists the sound inputs this computer can record from. It is a
 // var so tests can substitute a fake and never enumerate a real sound card.
 var listSources = audioin.Sources
+
+// daemonCommand builds the command that starts a daemon. It is a var so tests
+// can substitute a process that touches neither a scanner nor a sound card.
+var daemonCommand = buildDaemonCommand
+
+// daemonPollInterval is how often a daemon being started is asked whether it is
+// up yet. A var so tests can shorten it.
+var daemonPollInterval = 50 * time.Millisecond
+
+// daemonReadyTimeout is how long a daemon being started has to answer. It opens
+// the scanner before it listens, so this is well above the moment that takes. A
+// var so tests can shorten it.
+var daemonReadyTimeout = 10 * time.Second
+
+// daemonStopTimeout is how long to wait for a daemon that has been let go of.
+// Waiting at all is what leaves the scanner free by the time the prompt is back.
+// A var so tests can shorten it.
+var daemonStopTimeout = 2 * time.Second
+
+// executable finds the running program. It is a var so a test can fail it.
+var executable = os.Executable
 
 // openPlayer opens the speakers and starts playing on them. It is a var so
 // tests can substitute a fake and never make a noise in the room the tests are
@@ -392,4 +416,24 @@ type recorder struct {
 	// whether the input was overloaded while it was being written.
 	clipped int
 	samples int
+}
+
+// ownDaemon is a daemon this process started and is keeping alive.
+type ownDaemon struct {
+	// cmd is the daemon's process.
+	cmd *exec.Cmd
+
+	// exited is closed once the process has ended.
+	exited chan struct{}
+
+	// heard is what the daemon wrote, kept once it has been read so that it
+	// outlives the file.
+	heard string
+
+	// log is the file the daemon's messages go to.
+	log string
+
+	// stdin is held open for as long as the daemon is wanted. Closing it is how
+	// the daemon is told that it no longer is.
+	stdin io.Closer
 }

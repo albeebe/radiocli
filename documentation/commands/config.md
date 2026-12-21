@@ -15,8 +15,8 @@ A setting can always be overridden for a single run by passing the matching
 global flag, and doing so changes only that run: the flag is not written to the
 file. What this command reports is what the file holds, not what the current run
 resolved, so `radiocli -o json config` renders its answer as JSON while still
-reporting that the saved `output` is `text`. The four settings are `output`,
-`pace`, `update-check` and `verbose`. The file also holds the macros a front end offers as
+reporting that the saved `output` is `text`. The five settings are `audio-input`,
+`output`, `pace`, `update-check` and `verbose`. The file also holds the macros a front end offers as
 buttons, which are a list rather than a single value and have a subcommand of
 their own, [`config macro`](config_macro.md).
 
@@ -46,10 +46,11 @@ take positional arguments and no flags of their own.
 
 ### `<name>`
 
-One of exactly four settings. Any other name is refused and nothing is written.
+One of exactly five settings. Any other name is refused and nothing is written.
 
 | Name | Values | Default | What it does |
 | ---- | ------ | ------- | ------------ |
+| `audio-input` | any text; a name listed by [`audio`](audio.md) | empty | The sound input the scanner's audio arrives on. When it is set and no daemon is running, `audio listen` starts one with it. The name is not checked when it is set. |
 | `output` | `text` or `json` | `text` | How results are rendered. |
 | `pace` | `slow`, `medium`, `fast` or `turbo` | `turbo` | How quickly keys are sent to the scanner. |
 | `update-check` | `true` or `false` | `true` | Whether a newer release is looked for once a day and offered before a command. Only ever happens for a person typing at a terminal; see [update](update.md#the-daily-offer). |
@@ -71,7 +72,8 @@ them; they are read and written by [`config macro`](config_macro.md).
 ### `<value>`
 
 The value to store. Only the values listed above are accepted, and anything
-else is refused before the file is touched.
+else is refused before the file is touched. `audio-input` accepts any text, so a
+misspelled name is stored and reported by `audio listen` when it is used.
 
 ## Examples
 
@@ -80,6 +82,7 @@ Reading every setting on a machine where nothing has been set:
 ```
 $ radiocli config
 NAME          VALUE  DEFAULT
+audio-input   -      -
 output        text   text
 pace          turbo  turbo
 update-check  true   true
@@ -105,6 +108,7 @@ Seeing what has been changed from its default:
 ```
 $ radiocli config
 NAME          VALUE   DEFAULT
+audio-input   -       -
 output        text    text
 pace          medium  turbo
 update-check  true    true
@@ -116,6 +120,13 @@ Putting one back:
 ```
 $ radiocli config unset pace
 pace: turbo
+```
+
+Naming the sound input the scanner is wired to:
+
+```
+$ radiocli config set audio-input "Cubilux CB5 Line In"
+audio-input: Cubilux CB5 Line In
 ```
 
 Turning off the daily look for a newer release:
@@ -208,7 +219,7 @@ command can produce are listed in [global flags](../global_flags.md).
 
 | Message | Meaning | Fix |
 | ------- | ------- | --- |
-| `error: no setting called "<name>": the settings are output, pace, update-check, verbose` | That name is not a setting. | Use one of the four names in the message. Nothing was written. |
+| `error: no setting called "<name>": the settings are audio-input, output, pace, update-check, verbose` | That name is not a setting. | Use one of the five names in the message. Nothing was written. |
 | `error: "device" is not a setting: which scanner to talk to is a property of the invocation rather than of this machine, so it is only ever the --device flag, and without it the only scanner attached is used: run "radiocli devices" to see what is attached` | `device` is a flag, never a stored setting. The tool remembers no scanner. | Pass `--device` on each command when more than one is attached. Nothing was written. |
 | `error: "wait" is not a setting: how long to wait for another radiocli is a property of the caller rather than of this machine, so it is only ever the --wait flag` | `wait` is a flag, never a stored setting. | Pass `--wait` on the command that needs it. Nothing was written. |
 | `error: "config" is not a setting: the config file cannot name itself: pass --config to read or write a different one` | The path of the config file is not kept inside it. | Pass `--config` to use a different file. Nothing was written. |
@@ -216,6 +227,6 @@ command can produce are listed in [global flags](../global_flags.md).
 | `error: invalid pace "instant": want slow, medium, fast or turbo` | That is not one of the accepted paces. | Use one of the four values in the message. Nothing was written. |
 | `error: invalid output "yaml": want text or json` | That is not one of the accepted formats. | Use `text` or `json`. Nothing was written. |
 | `error: invalid verbose "maybe": want true or false` | That is not a true or false value. The same message names `update-check`. | Use `true` or `false`. Nothing was written. |
-| `error: accepts 1 arg(s), received 0` | `get` or `unset` was given no name. | Give one of the four setting names. |
+| `error: accepts 1 arg(s), received 0` | `get` or `unset` was given no name. | Give one of the five setting names. |
 | `error: accepts 2 arg(s), received 1` | `set` was given a name and no value. | Give a value after the name. |
 | `error: reading <path>: open <path>: no such file or directory` | A file named with `--config` is not there. | Create it, or leave `--config` off to use the default file. A missing default file is not an error. |

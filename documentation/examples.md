@@ -240,6 +240,14 @@ radiocli audio record ~/scanner        # in one terminal
 radiocli audio listen                  # in another, at the same time
 ```
 
+To only listen, name the input once and leave the daemon to `audio listen`,
+which starts one when none is running and stops it afterwards:
+
+```
+radiocli config set audio-input "USB Audio CODEC"
+radiocli audio listen
+```
+
 ## Finding channels near you
 
 ```

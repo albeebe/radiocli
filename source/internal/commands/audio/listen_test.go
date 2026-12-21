@@ -376,7 +376,7 @@ func Test_reportPlayback(t *testing.T) {
 
 // Test_runListen tests the runListen function with 100% coverage.
 //
-// Coverage: 100% (7 test cases covering every check and both ways to listen)
+// Coverage: 100% (8 test cases covering every check and both ways to stop)
 //
 // Test cases:
 //   - InDaemon: a command that never ends is refused inside a daemon
@@ -387,6 +387,7 @@ func Test_reportPlayback(t *testing.T) {
 //     else is
 //   - AudioFails: a sound input that will not open is reported
 //   - Listens: a named input is opened and played, and given back afterwards
+//   - StoppedWhileStarting: being stopped before the audio arrives is not a failure
 func Test_runListen(t *testing.T) {
 	// Verify that a daemon is refused, since this command holds the streams it
 	// was lent until somebody stops it.
@@ -515,6 +516,22 @@ func Test_runListen(t *testing.T) {
 		}
 		if p.closes != 1 {
 			t.Errorf("the speakers were closed %d times, want them given back", p.closes)
+		}
+	})
+
+	// Verify that stopping while a daemon is still coming up is as quiet as
+	// stopping later.
+	t.Run("StoppedWhileStarting", func(t *testing.T) {
+		app := listenerApp(t)
+		stubMode(t, "leaves")
+		fakeOpenPlayer(t, &fakePlayer{}, nil)
+
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		err := runListen(ctx, app, listenOptions{channel: audiofeed.ChannelAuto, hang: time.Second})
+		if err != nil {
+			t.Errorf("listening gave %v, want stopping to be quiet", err)
 		}
 	})
 }

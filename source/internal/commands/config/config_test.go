@@ -218,11 +218,24 @@ func Test_newSet(t *testing.T) {
 
 // Test_settings tests that every setting reaches the field it is named after.
 //
-// Coverage: 100% (1 test case covering the setting no other test changes)
+// Coverage: 100% (2 test cases covering the settings no other test changes)
 //
 // Test cases:
+//   - AudioInput: any name is kept as typed, since what is attached can change
 //   - UpdateCheck: the daily look for a release is on until turned off
 func Test_settings(t *testing.T) {
+	// Verify that the name reaches the file with its spaces.
+	t.Run("AudioInput", func(t *testing.T) {
+		app, _, _ := isolate(t)
+
+		if err := execute(t, app, "set", "audio-input", "Cubilux CB5 Line In"); err != nil {
+			t.Fatalf("config set: %v", err)
+		}
+		if got := saved(t, app).AudioInput; got != "Cubilux CB5 Line In" {
+			t.Errorf("the file holds %q, want the name as typed", got)
+		}
+	})
+
 	// Verify both the default and the change, as the file has them.
 	t.Run("UpdateCheck", func(t *testing.T) {
 		app, _, _ := isolate(t)
@@ -561,7 +574,7 @@ func Test_names(t *testing.T) {
 				t.Errorf("the settings read as %q, which leaves out %q", got, s.Name)
 			}
 		}
-		if want := "output, pace, update-check, verbose"; got != want {
+		if want := "audio-input, output, pace, update-check, verbose"; got != want {
 			t.Errorf("the settings read as %q, want %q", got, want)
 		}
 	})

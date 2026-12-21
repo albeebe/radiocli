@@ -61,6 +61,15 @@ var notSettings = map[string]string{
 // noisy one.
 var settings = []setting{
 	{
+		Name:    "audio-input",
+		Summary: "The sound input the scanner's audio arrives on, as \"radiocli audio\" names it.",
+		get:     func(c *appcontext.Config) string { return c.AudioInput },
+		set: func(c *appcontext.Config, v string) error {
+			c.AudioInput = v
+			return nil
+		},
+	},
+	{
 		Name:    "output",
 		Summary: "How results are rendered.",
 		Values:  []string{string(appcontext.OutputText), string(appcontext.OutputJSON)},

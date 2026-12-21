@@ -299,6 +299,15 @@ type Config struct {
 	// than inheriting somebody else's patience and looking hung.
 	Wait time.Duration `json:"-"`
 
+	// AudioInput is the sound input the scanner's audio arrives on, as
+	// "radiocli audio" names it. When it is set, "audio listen" starts a daemon
+	// with it if none is running.
+	//
+	// It is kept in the config file because it describes this computer's
+	// wiring, which does not change from one run to the next. The scanner is not
+	// remembered for the same reason Device is not: see Device.
+	AudioInput string `json:"audio-input"`
+
 	// Macros are named command sequences, stored for a front end to offer as
 	// single presses.
 	//

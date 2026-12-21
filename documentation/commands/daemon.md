@@ -18,12 +18,15 @@ names another, keeps it, and answers commands from other invocations over a
 socket. Commands still run one at a time, because the scanner still answers one
 at a time. What changes is that being second means waiting rather than failing.
 
-**No `radiocli` command starts this for you.** Commands look for a daemon only
-after being refused the scanner, and behave exactly as they always did when
-there is none. Sharing is something you switch on, not something that happens to
+**Only [`audio listen`](audio.md) starts this for you**, and only when the
+`audio-input` setting names a sound input; [`config set`](config.md) writes it.
+A daemon started that way stops once the `audio listen` that started it has
+ended and nothing else is connected. Every other command looks for a daemon only
+after being refused the scanner, and behaves exactly as it always did when there
+is none. Sharing is something you switch on, not something that happens to
 a script that was relying on being refused. The command runs until interrupted.
 
-Nothing in this tool starts one for you. A front end built on the daemon
+A front end built on the daemon
 protocol may start its own, using a daemon already running if there is one.
 
 Its socket, and what a program other than this tool would send to it, are

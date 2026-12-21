@@ -235,7 +235,7 @@ it.
 ## Overview
 
 `audio listen` takes the scanner's audio and plays it, which is the shortest
-path from a radio on a shelf to a speaker on a desk. It keeps nothing and writes
+path from a radio on a shelf to a speaker on a desk. It records
 nothing.
 
 By default it plays the input exactly as it arrives, hiss included, the way the
@@ -257,6 +257,15 @@ $ radiocli daemon --device /dev/cu.usbmodem00000000000011 --audio "Cubilux CB5 L
 $ radiocli audio record ~/scanner-recordings    # in one terminal
 $ radiocli audio listen                         # in another, at the same time
 ```
+
+To have `audio listen` start the daemon itself, name the sound input once with
+[`config set audio-input`](config.md). When no daemon is running for the scanner,
+`audio listen` then starts one in the background. When `audio listen` ends, that
+daemon stops too, unless another command is connected to it, and then it stops
+when that command finishes. A daemon that was already running is used as it is
+and left running. While the daemon runs it holds the scanner, so other commands
+wait their turn. [`audio output`](#audio-output) and
+[`audio record`](#audio-record) never start a daemon.
 
 `--input` is the exception, and it is there for checking a cable rather than for
 ordinary use. It opens the named input directly, without a daemon and without a
@@ -298,7 +307,7 @@ radiocli audio listen [flags]
 | `--gain` | No | `0` | Decibels to turn the audio up by on the way to the speakers. |
 | `--buffer` | No | `80ms` | How much audio to keep between the radio and the speakers. |
 | `--input` | No | none | Open this sound input directly instead of asking a daemon. |
-| `--channel` | No | `auto` | Which side of the cable the scanner is on, for `--input`. |
+| `--channel` | No | `auto` | Which side of the cable the scanner is on, for `--input` and for a daemon this command starts. |
 
 ### `--squelch`
 
@@ -353,7 +362,8 @@ must not already be holding this one.
 ### `--channel`
 
 Which side of the stereo cable the scanner's mono audio is on: `auto`, `left`,
-`right` or `mix`. Only meaningful with `--input`, since a daemon has already
+`right` or `mix`. Used with `--input`, and passed to a daemon this command
+starts. It has no effect on a daemon that was already running, which has already
 made this decision for the audio it serves. `auto` measures both sides and
 chooses, which is what handles a lead wired for one channel and a headphone
 socket wired out of phase.
@@ -383,6 +393,16 @@ Listening while recording the same radio, which is what the daemon is for:
 $ radiocli daemon --device /dev/cu.usbmodem00000000000011 --audio "Cubilux CB5 Line In"
 $ radiocli audio record ~/scanner-recordings &
 $ radiocli audio listen
+```
+
+Listening with no daemon running, after naming the sound input once:
+
+```
+$ radiocli config set audio-input "Cubilux CB5 Line In"
+audio-input: Cubilux CB5 Line In
+$ radiocli audio listen
+Starting a daemon to hold "Cubilux CB5 Line In". It stops when nothing is using it.
+Playing everything the input carries from "Cubilux CB5 Line In" on this computer's speakers. Press Ctrl-C to stop.
 ```
 
 Checking a cable, with no scanner and no daemon involved. The hiss is the point:
@@ -434,8 +454,10 @@ what arrives in real time is played in real time.
 | Error | Meaning | Fix |
 | ----- | ------- | --- |
 | `error: no scanner named, and more than one is attached: ...` | Neither a scanner nor a sound input was given, and there was no telling which scanner was meant. | Pass `--device` with one of the ports listed, or `--input` to open an input directly. |
-| `error: no radiocli daemon is running for this scanner. ...` | Nothing is holding this scanner's sound input. | Start a daemon with `--audio`, or pass `--input` to open one directly. |
-| `error: this daemon is not holding a sound input, ...` | A daemon is running, but it was started without `--audio`. | Stop it and start it again with `--audio`. |
+| `error: no radiocli daemon is running for this scanner. ...` | Nothing is holding this scanner's sound input, and the `audio-input` setting is empty. | Name the input with [`config set audio-input`](config.md), start a daemon with `--audio`, or pass `--input` to open one directly. |
+| `error: the daemon started for this stopped at once:` followed by what it said | A daemon was started and could not run. Another command using the scanner is one cause. | Fix what the daemon's message names, then run it again. |
+| `error: the daemon started for this did not answer within 10s:` followed by what it said | A daemon was started, never became ready, and was ended. | Check the scanner with [`status`](status.md), then run it again. |
+| `error: this daemon is not holding a sound input, ...` | The daemon has no sound input. When `The daemon started for this said:` follows, `audio-input` names an input that is not attached. | Stop the daemon and start it again with `--audio`, or correct `audio-input` with a name from `radiocli audio`. |
 | `error: no sound input by that name: "..."` | `--input`, or the daemon's `--audio`, named something not attached. | Run `radiocli audio` to see the names. |
 | `error: "audio listen" runs until it is stopped, so it cannot be run inside a daemon` | The command was sent to a daemon to run, rather than run in a terminal. | Run it in a terminal of its own. A daemon lends a command its output for the length of the command, which only works because commands end. |
 | `error: a hang of ... is not a length of quiet to wait for` | `--hang` was zero or negative. | Pass a positive duration, such as `2s`. |
