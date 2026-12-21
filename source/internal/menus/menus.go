@@ -666,6 +666,14 @@ func Show(ctx context.Context, app *appcontext.App, client *device.Scanner) erro
 	info, err := client.MenuInfo(ctx)
 	if err != nil {
 		if errors.Is(err, device.ErrNotInMenu) {
+			if r, ok := displayMenu(ctx, client); ok {
+				if app.Config.Output == appcontext.OutputJSON {
+					return render.JSON(app.Stdout, r)
+				}
+				return renderMenu(app, r,
+					"\n> currently highlighted. This screen was read from the display because the\n"+
+						"scanner refused to list it; indexes and off-screen rows are not shown.\n")
+			}
 			if app.Config.Output == appcontext.OutputJSON {
 				return render.JSON(app.Stdout, nil)
 			}
@@ -714,7 +722,9 @@ func Show(ctx context.Context, app *appcontext.App, client *device.Scanner) erro
 		return render.JSON(app.Stdout, r)
 	}
 
-	return renderMenu(app, r)
+	return renderMenu(app, r,
+		"\n> currently highlighted. This list comes from the scanner and can omit\n"+
+			"entries that are really on screen; \"radiocli screen\" shows what is.\n")
 }
 
 // StepTo turns the knob until the entry named want is highlighted.
@@ -822,6 +832,45 @@ func dash(value string) string {
 		return "-"
 	}
 	return value
+}
+
+// displayMenu reads the current menu from the display when the scanner's menu
+// listing refuses to describe it.
+//
+// Some firmware screens answer MSI with TypeError even while GSI reports
+// Mode="Menu tree". Reading the display is strictly read-only, so it sees only
+// the rows currently on screen and carries no scanner indexes.
+//
+// Parameters:
+//   - ctx: context for cancellation and timeouts
+//   - client: the scanner to read
+//
+// Returns:
+//   - Report built from the display's title and visible rows
+//   - bool reporting whether the scanner is in a menu and the display was read
+func displayMenu(ctx context.Context, client *device.Scanner) (Report, bool) {
+	si, err := client.ScannerInfo(ctx)
+	if err != nil || si.Mode != menuMode {
+		return Report{}, false
+	}
+
+	d, err := client.Display(ctx)
+	if err != nil || len(d.Lines) == 0 {
+		return Report{}, false
+	}
+
+	r := Report{Title: clean(d.Lines[0].Text), Items: []Item{}}
+	for _, line := range d.Lines[1:] {
+		text := clean(line.Text)
+		if text == "" {
+			continue
+		}
+		r.Items = append(r.Items, Item{
+			Name:        text,
+			Highlighted: line.Selected(),
+		})
+	}
+	return r, true
 }
 
 // entries pairs the rows a walk read with the indexes gathered alongside them.
@@ -1132,10 +1181,11 @@ func releaseLevel(ctx context.Context, client *device.Scanner, t device.Target, 
 // Parameters:
 //   - app: the application context, for output
 //   - r: the menu to write
+//   - note: the footer note explaining where the listing came from
 //
 // Returns:
 //   - error if writing the table fails
-func renderMenu(app *appcontext.App, r Report) error {
+func renderMenu(app *appcontext.App, r Report, note string) error {
 	app.Printf("menu: %s\n", r.Title)
 
 	if len(r.Items) == 0 {
@@ -1160,8 +1210,7 @@ func renderMenu(app *appcontext.App, r Report) error {
 		return fmt.Errorf("writing the menu: %w", err)
 	}
 
-	app.Notef("\n> currently highlighted. This list comes from the scanner and can omit\n" +
-		"entries that are really on screen; \"radiocli screen\" shows what is.\n")
+	app.Notef("%s", note)
 	return nil
 }
 

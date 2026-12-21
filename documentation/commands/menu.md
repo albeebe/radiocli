@@ -194,7 +194,7 @@ Under `--output json`, stdout holds one object:
 | Field | Type | Description |
 | ----- | ---- | ----------- |
 | `title` | string | The menu's heading, as shown at the top of the screen. |
-| `kind` | string | The kind of menu, such as `TypeSelect`, or `TypeInput` for a text entry screen. Absent when the scanner does not say. |
+| `kind` | string | The kind of menu, such as `TypeSelect`, or `TypeInput` for a text entry screen. Empty when the scanner does not say, including when the menu was read from the display. |
 | `items` | array | The entries, each with `name`, `index`, and `highlighted`. Empty on a text entry screen. |
 
 ## Getting out again
@@ -249,6 +249,22 @@ $ radiocli menu
 The scanner is on "Review Avoids", which this listing does not include. Use "radiocli screen" to see the rows as they are.
 menu: GREENDALE, ST 00000
 ...
+```
+
+When the scanner refuses to list the whole screen while it is still inside the
+menus, `menu` reads the visible title, rows, and highlight directly from the
+display instead of reporting that the scanner is not in a menu:
+
+```
+$ radiocli menu
+menu: Freq Avoids
+
+   INDEX  ENTRY
+>  -      Stop All Avoiding
+   -      Rvw Search Avoid
+
+> currently highlighted. This screen was read from the display because the
+scanner refused to list it; indexes and off-screen rows are not shown.
 ```
 
 Use [`screen`](screen.md) to see the rows exactly as the scanner draws them.

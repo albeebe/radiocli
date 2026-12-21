@@ -26,6 +26,10 @@ const leaveAttempts = 8
 // rather than turning the knob for ever. No menu on this scanner comes close.
 const maxSteps = 64
 
+// menuMode is what ScannerInfo reports in Mode when the scanner is inside the
+// menus, even on screens the menu listing refuses to describe.
+const menuMode = "Menu tree"
+
 // quickSearch is the screen the scanner reports while holding one frequency,
 // as "tune" leaves it.
 const quickSearch = "quick_search"

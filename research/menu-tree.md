@@ -114,8 +114,8 @@ either.
 
 ### What that does to `radiocli menu`
 
-Standing on one of these screens, the tool reports the opposite of what is on
-the display:
+Historically, standing on one of these screens made the tool report the opposite
+of what was on the display:
 
 ```
 $ radiocli menu
@@ -127,12 +127,27 @@ $ radiocli screen
   Rvw Search Avoid
 ```
 
-`screen` is right and `menu` is wrong, because `menu` believes `MSI`. The radio
-is in a menu; the protocol has declined to describe it. Anything navigating by
-`MSI` alone concludes these screens do not exist.
+`radiocli menu` now falls back to reading `STS` when `MSI` returns `TypeError`
+while `GSI` still reports `Mode="Menu tree"`:
 
-Which is why every screen below was read twice, once through `MSI` and once
-through `STS`. `STS` drew all of them correctly, every time.
+```
+$ radiocli menu
+menu: Freq Avoids
+
+   INDEX  ENTRY
+>  -      Stop All Avoiding
+   -      Rvw Search Avoid
+
+> currently highlighted. This screen was read from the display because the
+scanner refused to list it; indexes and off-screen rows are not shown.
+```
+
+Because the fallback is read-only and does not turn the knob, it reports only
+the rows currently visible on the display, with no scanner indexes and an empty
+`kind` in JSON output.
+
+Every screen below was still read twice, once through `MSI` and once through
+`STS`, because `STS` is the only source for rows `MSI` omits.
 
 `radiocli` does not expose `Index` or `MenuType`; both were read straight off
 the port with a raw `MSI`, which is a query and writes nothing.

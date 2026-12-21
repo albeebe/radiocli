@@ -1170,6 +1170,9 @@ func TestSelect(t *testing.T) {
 //   - JSON: the menu is written as JSON when that was asked for
 //   - NotInMenuText: a scanner outside the menus is said so
 //   - NotInMenuJSON: a scanner outside the menus writes a null document
+//   - DisplayFallbackText: a menu MSI refuses is read from the display in text
+//   - DisplayFallbackJSON: a menu MSI refuses is read from the display in JSON
+//   - DisplayFallbackUnreadable: a menu MSI refuses with an unreadable display falls back
 //   - ReadError: a menu that cannot be read is reported
 //   - Unlisted: a highlighted row the listing omits is called out
 func TestShow(t *testing.T) {
@@ -1248,6 +1251,91 @@ func TestShow(t *testing.T) {
 		}
 		if strings.TrimSpace(out.String()) != "null" {
 			t.Fatalf("output = %q, want a null document", out.String())
+		}
+	})
+
+	// Verify that a menu MSI refuses is read from the display in text mode.
+	t.Run("DisplayFallbackText", func(t *testing.T) {
+		sts := "0000,Freq Avoids,___________,Stop All Avoiding,*****************,Rvw Search Avoid,                , ,"
+		conn := &stubConn{
+			exec: func(string) (string, error) { return sts, nil },
+			execXML: func(cmd string) (string, error) {
+				if cmd == "GSI" {
+					return scannerDoc("Menu tree", "menu_selection"), nil
+				}
+				return notInMenu(), nil
+			},
+		}
+		app, out, errs := newApp(t, conn)
+
+		c, err := app.Device(context.Background())
+		if err != nil {
+			t.Fatalf("taking the scanner: %v", err)
+		}
+		if err := Show(context.Background(), app, c); err != nil {
+			t.Fatalf("Show() = %v, want nil", err)
+		}
+		if !strings.Contains(out.String(), "menu: Freq Avoids") ||
+			!strings.Contains(out.String(), ">  -      Stop All Avoiding") ||
+			!strings.Contains(out.String(), "Rvw Search Avoid") {
+			t.Fatalf("output = %q, want display fallback menu", out.String())
+		}
+		if !strings.Contains(errs.String(), "read from the display") {
+			t.Fatalf("notes = %q, want display fallback note", errs.String())
+		}
+	})
+
+	// Verify that a menu MSI refuses is read from the display in JSON mode.
+	t.Run("DisplayFallbackJSON", func(t *testing.T) {
+		sts := "000,Analyze,_______,System Status,*************,LCN Finder,          "
+		conn := &stubConn{
+			exec: func(string) (string, error) { return sts, nil },
+			execXML: func(cmd string) (string, error) {
+				if cmd == "GSI" {
+					return scannerDoc("Menu tree", "menu_selection"), nil
+				}
+				return notInMenu(), nil
+			},
+		}
+		app, out, _ := newApp(t, conn)
+		app.Config.Output = appcontext.OutputJSON
+
+		c, err := app.Device(context.Background())
+		if err != nil {
+			t.Fatalf("taking the scanner: %v", err)
+		}
+		if err := Show(context.Background(), app, c); err != nil {
+			t.Fatalf("Show() = %v, want nil", err)
+		}
+		if !strings.Contains(out.String(), `"title": "Analyze"`) ||
+			!strings.Contains(out.String(), `"name": "System Status"`) ||
+			!strings.Contains(out.String(), `"highlighted": true`) {
+			t.Fatalf("output = %q, want JSON display fallback menu", out.String())
+		}
+	})
+
+	// Verify that an unreadable display during fallback says not in a menu.
+	t.Run("DisplayFallbackUnreadable", func(t *testing.T) {
+		conn := &stubConn{
+			exec: func(string) (string, error) { return "", errors.New("no screen") },
+			execXML: func(cmd string) (string, error) {
+				if cmd == "GSI" {
+					return scannerDoc("Menu tree", "menu_selection"), nil
+				}
+				return notInMenu(), nil
+			},
+		}
+		app, _, errs := newApp(t, conn)
+
+		c, err := app.Device(context.Background())
+		if err != nil {
+			t.Fatalf("taking the scanner: %v", err)
+		}
+		if err := Show(context.Background(), app, c); err != nil {
+			t.Fatalf("Show() = %v, want nil", err)
+		}
+		if !strings.Contains(errs.String(), "not in a menu") {
+			t.Fatalf("notes = %q, want it to say the scanner is not in a menu", errs.String())
 		}
 	})
 
@@ -1889,7 +1977,7 @@ func Test_renderMenu(t *testing.T) {
 				{Name: "Settings", Highlighted: true},
 			},
 		}
-		if err := renderMenu(app, r); err != nil {
+		if err := renderMenu(app, r, "note\n"); err != nil {
 			t.Fatalf("renderMenu() = %v, want nil", err)
 		}
 
@@ -1906,7 +1994,7 @@ func Test_renderMenu(t *testing.T) {
 	t.Run("NoItems", func(t *testing.T) {
 		app, _, errs := newApp(t, &stubConn{})
 
-		if err := renderMenu(app, Report{Title: "Name"}); err != nil {
+		if err := renderMenu(app, Report{Title: "Name"}, "note\n"); err != nil {
 			t.Fatalf("renderMenu() = %v, want nil", err)
 		}
 		if !strings.Contains(errs.String(), "no entries to choose from") {
@@ -1920,7 +2008,7 @@ func Test_renderMenu(t *testing.T) {
 		app.Stdout = failingWriter{}
 
 		r := Report{Title: "Menu", Items: []Item{{Name: "Volume", Index: "1"}}}
-		err := renderMenu(app, r)
+		err := renderMenu(app, r, "note\n")
 		if err == nil || !strings.Contains(err.Error(), "writing the menu") {
 			t.Fatalf("error = %v, want the failed write", err)
 		}
